@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
 <link rel="icon" href="data:," />
-<title>Geiss風ビジュアライザ</title>
+<title>Trippy Space JP</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
@@ -156,7 +156,7 @@
 <script>
 "use strict";
 /* ============================================================
-   Geiss風フィードバック・ビジュアライザ
+   Trippy Space JP — フィードバック・ビジュアライザ
    前フレームを数式で歪ませて重ね続け、光の発生源を注ぎ込む。
    WebGL ping-pong (2枚のテクスチャを交互に読み書き)
    ============================================================ */
@@ -1232,7 +1232,7 @@ function download(blob, name){
 $("btnPng").addEventListener("click", function(){
   display();
   canvas.toBlob(function(blob){
-    if (blob){ download(blob, "geiss-wallpaper-" + stamp() + ".png"); toast("PNGを保存しました（" + W + "×" + H + "）。写真アプリから壁紙に設定できます"); }
+    if (blob){ download(blob, "trippy-space-jp-" + stamp() + ".png"); toast("PNGを保存しました（" + W + "×" + H + "）。写真アプリから壁紙に設定できます"); }
     else toast("PNG保存に失敗しました");
   }, "image/png");
 });
@@ -1255,7 +1255,7 @@ $("btnRec").addEventListener("click", function(){
   recorder.onstop = function(){
     var type = recorder.mimeType || "video/webm";
     var ext = type.indexOf("mp4") >= 0 ? "mp4" : "webm";
-    download(new Blob(recChunks, { type: type }), "geiss-wallpaper-" + stamp() + "." + ext);
+    download(new Blob(recChunks, { type: type }), "trippy-space-jp-" + stamp() + "." + ext);
     toast("動画を保存しました（" + W + "×" + H + "）。壁紙アプリ等で設定してください");
   };
   recorder.start(250);
