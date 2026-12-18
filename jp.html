@@ -1,0 +1,1465 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>Geiss風ビジュアライザ</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+  body {
+    font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+    color: #eef2ff;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+  }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100dvh; display: block; touch-action: none; cursor: crosshair; }
+
+  /* 上部の極小1行ステータス */
+  #status {
+    position: fixed; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 50%; transform: translateX(-50%);
+    max-width: 96vw; white-space: normal; line-height: 1.45;
+    font-size: 11px; letter-spacing: .04em; color: rgba(235,240,255,.88);
+    background: rgba(5,8,20,.58); border: 1px solid rgba(160,180,255,.18);
+    padding: 4px 12px; border-radius: 999px;
+    pointer-events: none; z-index: 5; text-align: center;
+  }
+  #status .rec { color: #ff7a7a; font-weight: 700; }
+  #toast {
+    position: fixed; top: calc(env(safe-area-inset-top, 0px) + 42px); left: 50%; transform: translateX(-50%);
+    font-size: 12px; color: #fff; background: rgba(20,26,52,.82); border: 1px solid rgba(160,180,255,.35);
+    padding: 7px 14px; border-radius: 999px; opacity: 0; transition: opacity .35s; pointer-events: none; z-index: 9;
+    max-width: 92vw; text-align: center;
+  }
+  #toast.show { opacity: 1; }
+
+  /* 下部バー：主役だけ大きく、補助は小さく */
+  #bar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 6;
+    padding: 8px 10px calc(8px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    background: linear-gradient(to top, rgba(2,3,10,.92), rgba(2,3,10,.68) 70%, transparent);
+  }
+  .row-main { display: flex; gap: 8px; align-items: stretch; max-width: 860px; margin: 0 auto; }
+  .row-sub { display: flex; gap: 6px; max-width: 860px; margin: 7px auto 0; }
+  button {
+    font: inherit; color: #eef2ff; background: rgba(28,36,70,.66);
+    border: 1px solid rgba(150,175,255,.30); border-radius: 14px;
+    min-height: 36px; padding: 6px 10px; cursor: pointer; touch-action: manipulation;
+  }
+  button:active { transform: scale(.97); }
+  button.on { background: rgba(86,110,230,.85); border-color: rgba(200,215,255,.8); color: #fff; }
+  #btnRandom {
+    flex: 1.5; min-height: 54px; font-size: 18px; font-weight: 800; letter-spacing: .08em; border-radius: 17px; white-space: nowrap;
+    background: linear-gradient(120deg, #4338ca, #9333ea 55%, #db2777);
+    border-color: rgba(255,255,255,.35); box-shadow: 0 4px 26px rgba(147,51,234,.45);
+  }
+  .btn-big { flex: 1; min-height: 54px; font-size: 14.5px; font-weight: 700; border-radius: 17px; white-space: nowrap; padding: 6px 4px; }
+  .btn-big small { display: block; font-size: 9.5px; font-weight: 400; opacity: .75; letter-spacing: .02em; white-space: nowrap; }
+  #btnRec.recording { background: rgba(190,30,45,.85); border-color: #ffb3b3; }
+  .row-sub button { flex: 1; font-size: 12px; padding: 5px 2px; border-radius: 11px; background: rgba(18,24,50,.55); white-space: nowrap; }
+
+  /* 調整パネル */
+  #panel {
+    position: fixed; left: 8px; right: 8px; z-index: 7;
+    bottom: calc(118px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    max-height: 56dvh; overflow-y: auto; overscroll-behavior: contain;
+    background: rgba(7,10,26,.94); border: 1px solid rgba(150,175,255,.28);
+    border-radius: 20px; padding: 14px 14px 18px;
+    display: none;
+    max-width: 860px; margin: 0 auto;
+  }
+  #panel.open { display: block; animation: panelIn .25s ease-out; }
+  @keyframes panelIn { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+  #panel h2 { font-size: 13px; margin: 16px 0 8px; letter-spacing: .14em; color: #b9c8ff; font-weight: 700; }
+  #panel h2:first-child { margin-top: 0; }
+  #panelClose { float: right; min-height: 36px; min-width: 44px; border-radius: 999px; font-size: 13px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 12.5px; padding: 6px 11px; border-radius: 999px; min-height: 36px; text-align: left; }
+  .chip small { display: block; font-size: 10px; opacity: .68; font-weight: 400; }
+  .chip.on { background: rgba(99,102,241,.9); border-color: #c7d2fe; color: #fff; }
+  .preset-group { margin: 14px 0 7px; font-size: 12.5px; font-weight: 700; color: #dbe4ff; letter-spacing: .06em; }
+  .preset-group:first-of-type { margin-top: 2px; }
+  .preset-group small { display: block; font-size: 10.5px; font-weight: 400; color: rgba(200,212,255,.66); letter-spacing: 0; margin-top: 1px; }
+  .presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 7px; }
+  .preset { text-align: left; border-radius: 14px; padding: 9px 11px; min-height: 52px; }
+  .preset b { font-size: 14px; display: block; }
+  .preset small { font-size: 10.5px; opacity: .7; line-height: 1.35; display: block; margin-top: 2px; }
+  .sliders { display: grid; grid-template-columns: 1fr; gap: 2px 22px; }
+  @media (min-width: 680px) { .sliders { grid-template-columns: 1fr 1fr; } }
+  .slider { display: grid; grid-template-columns: 92px 1fr 52px; align-items: center; gap: 8px; min-height: 40px; }
+  .slider label { font-size: 12.5px; color: #cfdaff; }
+  .slider output { font-size: 11.5px; text-align: right; font-variant-numeric: tabular-nums; color: #9fb4ff; }
+  input[type="range"] { width: 100%; height: 36px; accent-color: #818cf8; margin: 0; }
+  .help { font-size: 12px; line-height: 1.75; color: rgba(220,230,255,.82); }
+  .help b { color: #fff; }
+  #nogl { position: fixed; inset: 0; display: none; place-items: center; padding: 24px; text-align: center; font-size: 14px; line-height: 1.8; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="status">読み込み中…</div>
+<div id="toast" role="status"></div>
+<div id="nogl"><p>この端末では WebGL が使えないため、フィードバック描画を表示できませんでした。<br>別のブラウザで開いてみてください。</p></div>
+
+<section id="panel" aria-label="調整パネル">
+  <button id="panelClose" type="button">閉じる</button>
+
+  <h2 id="secRes">解像度（描画・PNG・動画の保存）</h2>
+  <div class="chips" id="resChips"></div>
+  <p class="help" id="resInfo"></p>
+
+  <h2 id="secPreset">プリセット</h2>
+  <div id="presetGrid"></div>
+
+  <h2 id="secWarp">ワープ数式（前フレームの歪ませ方）</h2>
+  <div class="chips" id="warpChips"></div>
+
+  <h2>光の発生源</h2>
+  <div class="chips" id="srcChips"></div>
+
+  <h2>パレット</h2>
+  <div class="chips" id="palChips"></div>
+
+  <h2>パラメーター</h2>
+  <div class="sliders" id="sliderBox"></div>
+
+  <h2>壁紙への使い方</h2>
+  <p class="help">
+    <b>PNG保存</b>で今の瞬間を画像に、<b>動画録画</b>で WebM 動画（最大60秒）に保存できます。保存される解像度は画面上部に表示されている描画解像度と同じです。壁紙用に細かく保存したいときは、上の<b>解像度</b>で「高画質」を選んでから保存してください（端末によっては動きが重くなります）。「標準」では、動きが重いと止まらないよう解像度を自動で少し下げ、余裕が戻れば上げ直します。画面上部の数字が今の解像度とfpsです。
+    Android では、保存した画像は写真アプリから壁紙に設定できます。動画は機種の標準機能で壁紙にできる場合があり、
+    できない場合は動画壁紙アプリでこのファイルを指定してください。このページから直接スマホの壁紙を設定することはできません。<br>
+    プリセットは<b>稲妻・波形ライン／渦・流線／放射・網目／単色・柱・同心円／曼荼羅・対称／流れ・色の夢</b>の系統ごとに整理し、Geiss公式スクリーンショットの暗背景に細い線、鮮やかな単色、光の柱・同心円・車輪・球体・斜め稲妻帯なども加えています（全56種）。線が太くぼんやりするときは、パラメーターの<b>線の細さ</b>を上げ、<b>白い芯の強さ</b>で稲妻や網目の白さを調整してください。画面を<b>なぞる</b>と光の種をまき、<b>タップ</b>で波紋が広がります。<b>自動</b>を入れると、数式とパラメーターがゆっくり遷移し続けて飽きません。
+    <b>マイク</b>を入れると周囲の音に反応します（初期はオフ）。
+  </p>
+  <div class="chips">
+    <button class="chip" id="btnClear" type="button">画面を消して描き直す</button>
+  </div>
+</section>
+
+<nav id="bar" aria-label="操作">
+  <div class="row-main">
+    <button id="btnRandom" type="button">ランダム</button>
+    <button class="btn-big on" id="btnAuto" type="button">自動<small>飽きない遷移</small></button>
+    <button class="btn-big" id="btnPng" type="button">PNG<small>壁紙に保存</small></button>
+    <button class="btn-big" id="btnRec" type="button">動画録画<small>WebM・最大60秒</small></button>
+  </div>
+  <div class="row-sub">
+    <button id="btnPresets" type="button">プリセット</button>
+    <button id="btnAdjust" type="button">数式・調整</button>
+    <button id="btnMic" type="button">マイク</button>
+    <button id="btnPause" type="button">一時停止</button>
+    <button id="btnFull" type="button">全画面</button>
+  </div>
+</nav>
+
+<script>
+"use strict";
+/* ============================================================
+   Geiss風フィードバック・ビジュアライザ
+   前フレームを数式で歪ませて重ね続け、光の発生源を注ぎ込む。
+   WebGL ping-pong (2枚のテクスチャを交互に読み書き)
+   ============================================================ */
+
+var WARPS = [
+  { name: "渦",           formula: "θ += k / (r + ε)" },
+  { name: "波",           formula: "p += sin / cos の波" },
+  { name: "放射パルス",   formula: "r ×= 1 + k·sin(22r − 2t)" },
+  { name: "ねじれ",       formula: "θ += k·r" },
+  { name: "カレイド",     formula: "θ を対称数で折り返す" },
+  { name: "フラクタル折り", formula: "p = |p| を繰り返し折る" },
+  { name: "リサージュ流", formula: "3:2 の周波数比で流す" },
+  { name: "対数螺旋",     formula: "θ += k·log(r + ε)" },
+  { name: "干渉縞",       formula: "sin(x·y) のモアレ" },
+  { name: "重力レンズ",   formula: "中心へ 1/r² で吸い込む" },
+  { name: "トーラス環流", formula: "輪の上だけ回す" },
+  { name: "曼荼羅編み",   formula: "θ += k·sin(Nθ + t)" },
+  { name: "流線フィールド", formula: "sin/cos の流れ場に沿う" },
+  { name: "放射ストリーク", formula: "中心から光条を伸ばす" },
+  { name: "ホライズン放射", formula: "地平線から上下へ伸ばす" },
+  { name: "二重渦",       formula: "2つの渦中心が回る" },
+  { name: "斜め流れ",     formula: "対角方向へ流す" },
+  { name: "扇の開き",     formula: "θ を扇形に開く" },
+  { name: "同心パルス",   formula: "r を波打たせる" },
+  { name: "光柱ワープ",   formula: "x を中心の柱へ寄せる" },
+  { name: "球面レンズ",   formula: "中心を球面に膨らませる" }
+];
+var SOURCES = [
+  { name: "波形リング",   formula: "r = R + sin(Nθ + t)" },
+  { name: "ローズ曲線",   formula: "r = cos(Nθ / 2)" },
+  { name: "リサージュ",   formula: "x=sin3s, y=sin2s" },
+  { name: "螺旋の腕",     formula: "sin(Nθ − 26r + 2t)" },
+  { name: "星屑",         formula: "格子ハッシュの瞬き" },
+  { name: "曼荼羅花弁",   formula: "|sin(Nθ/2)| の花弁" },
+  { name: "トンネル輪",   formula: "sin(1/r − 3t)" },
+  { name: "音波バー",     formula: "放射状スペクトラム" },
+  { name: "ドット格子",   formula: "脈打つ点の格子" },
+  { name: "稲妻波形",     formula: "白いギザギザ波形＋オーロラ" },
+  { name: "流線群",       formula: "細い等高線のような流れ線" },
+  { name: "放射光条",     formula: "光条＋白く光る花弁" },
+  { name: "網目リング",   formula: "白い網目の輪＋緑の放射" },
+  { name: "渦の糸",       formula: "対数螺旋の細い糸" },
+  { name: "地平波形",     formula: "上下2本の水平波形" },
+  { name: "縦の光柱",     formula: "x≈0 の柱＋円の輪" },
+  { name: "同心円リング", formula: "sin(kr − t) の輪" },
+  { name: "車輪スポーク", formula: "sin(Nθ) × 輪" },
+  { name: "斜め稲妻帯",   formula: "対角線に沿う稲妻" },
+  { name: "球体網目",     formula: "球の陰影＋網目" },
+  { name: "羽根流線",     formula: "斜めの羽根状の線" },
+  { name: "半円網目",     formula: "半円の網目" },
+  { name: "交差光線",     formula: "対角2本の光線" },
+  { name: "扇状放射",     formula: "扇形に開く光条" },
+  { name: "白い点線",     formula: "点線＋平行な糸" },
+  { name: "なし",         formula: "残像と指の光だけ" }
+];
+var PALETTES = [
+  { name: "虹",     hue: 0,   spread: 360, sat: 0.9 },
+  { name: "深海",   hue: 185, spread: 95,  sat: 0.85 },
+  { name: "オーロラ", hue: 120, spread: 185, sat: 0.8 },
+  { name: "溶岩",   hue: 5,   spread: 55,  sat: 0.95 },
+  { name: "桜",     hue: 305, spread: 65,  sat: 0.75 },
+  { name: "黄金",   hue: 35,  spread: 45,  sat: 0.9 },
+  { name: "氷晶",   hue: 190, spread: 45,  sat: 0.65 },
+  { name: "星雲",   hue: 245, spread: 130, sat: 0.85 },
+  { name: "ネオン", hue: 160, spread: 220, sat: 1.0 },
+  { name: "夕焼け", hue: 275, spread: 105, sat: 0.9 },
+  { name: "単色緑", hue: 135, spread: 42, sat: 0.95 },
+  { name: "単色紫", hue: 272, spread: 48, sat: 0.95 },
+  { name: "単色赤", hue: 358, spread: 34, sat: 0.98 },
+  { name: "黄緑",   hue: 82,  spread: 48, sat: 0.9 },
+  { name: "モノクロ", hue: 220, spread: 18, sat: 0.06 }
+];
+
+/* パラメーター定義: key, ラベル, min, max, step, 表示整形 */
+var PARAMS = [
+  ["zoom",     "ズーム",       0.998, 1.020, 0.0005, function(v){ return "×" + v.toFixed(4); }],
+  ["rot",      "回転",        -0.020, 0.020, 0.0005, function(v){ return (v*57.3).toFixed(2) + "°"; }],
+  ["warp",     "ワープ強さ",   0,     1.6,   0.02,   function(v){ return v.toFixed(2); }],
+  ["decay",    "残像",         0.90,  0.998, 0.001,  function(v){ return v.toFixed(3); }],
+  ["hue",      "色相",         0,     360,   1,      function(v){ return Math.round(v) + "°"; }],
+  ["spread",   "色の広がり",   0,     360,   1,      function(v){ return Math.round(v) + "°"; }],
+  ["hueCycle", "色サイクル",  -1,     1,     0.02,   function(v){ return v.toFixed(2); }],
+  ["sym",      "対称数",       1,     16,    1,      function(v){ return Math.round(v) + ""; }],
+  ["speed",    "速度",         0.1,   2.5,   0.05,   function(v){ return v.toFixed(2); }],
+  ["srcSize",  "発生源の大きさ", 0.4, 1.8,   0.02,   function(v){ return v.toFixed(2); }],
+  ["srcPower", "発生源の強さ", 0,     2,     0.02,   function(v){ return v.toFixed(2); }],
+  ["line",     "線の細さ",     0.5,   2.0,   0.05,   function(v){ return "×" + v.toFixed(2); }],
+  ["white",    "白い芯の強さ", 0,     1.5,   0.05,   function(v){ return "×" + v.toFixed(2); }],
+  ["drift",    "中心のゆらぎ", 0,     1,     0.02,   function(v){ return v.toFixed(2); }],
+  ["sat",      "鮮やかさ",     0,     1,     0.01,   function(v){ return v.toFixed(2); }]
+];
+var DEFAULTS = { zoom:1.008, rot:0.003, warp:0.65, decay:0.986, hue:185, spread:95,
+                 hueCycle:0.12, sym:6, speed:1, srcSize:1, srcPower:1, line:1.25, white:1, drift:0.35, sat:0.85 };
+
+var PRESET_GROUPS = [
+  ["lightning", "稲妻・波形ライン", "白い波形ラインと、オーロラや地平線の幕"],
+  ["swirl", "渦・流線", "細い流れ線が巻き、糸のようにほどける"],
+  ["rays", "放射・網目", "中心から伸びる光条と、白い網目の輪"],
+  ["mono", "単色・柱・同心円", "鮮やかな単色、光の柱、同心円、車輪と球体"],
+  ["mandala", "曼荼羅・対称", "花弁、カレイド、編み目の対称"],
+  ["flow", "流れ・色の夢", "星雲、溶岩、虹、静かな残像"]
+];
+var PRESETS = [
+  /* --- 参考画像の系統 --- */
+  { name:"緑の稲妻オーロラ", cat:"lightning", hint:"白い稲妻波形×緑のオーロラ幕", warp:1, src:9,
+    p:{ zoom:1.004, rot:0.001, warp:0.85, decay:0.990, hue:128, spread:78, hueCycle:0.06, sym:6, speed:0.95, srcSize:1, srcPower:1.05, line:1.45, white:1.15, drift:0.15, sat:0.85 } },
+  { name:"地平線の波形", cat:"lightning", hint:"水平2本の波形×上下へ紫の放射", warp:14, src:14,
+    p:{ zoom:1.002, rot:0, warp:0.95, decay:0.990, hue:262, spread:85, hueCycle:0.05, sym:6, speed:0.9, srcSize:1, srcPower:1.05, line:1.5, white:1.05, drift:0.05, sat:0.85 } },
+  { name:"青い渦スワール", cat:"swirl", hint:"細い流線が大きな渦を描く", warp:0, src:10,
+    p:{ zoom:1.006, rot:0.004, warp:0.85, decay:0.992, hue:203, spread:58, hueCycle:0.05, sym:6, speed:0.9, srcSize:0.95, srcPower:0.95, line:1.35, white:0.85, drift:0.2, sat:0.82 } },
+  { name:"青い稲妻渦", cat:"swirl", hint:"細い光の糸が螺旋に巻く", warp:0, src:13,
+    p:{ zoom:1.007, rot:0.005, warp:0.8, decay:0.990, hue:198, spread:62, hueCycle:0.07, sym:6, speed:1, srcSize:1, srcPower:1.05, line:1.55, white:1.1, drift:0.15, sat:0.85 } },
+  { name:"青い風の流線", cat:"swirl", hint:"細密な流線が風のように流れる", warp:12, src:10,
+    p:{ zoom:1.003, rot:0.001, warp:0.95, decay:0.994, hue:194, spread:46, hueCycle:0.04, sym:6, speed:0.7, srcSize:0.78, srcPower:0.85, line:1.5, white:0.8, drift:0.3, sat:0.72 } },
+  { name:"白糸の二重渦", cat:"swirl", hint:"2つの渦が白い糸を編む", warp:15, src:13,
+    p:{ zoom:1.005, rot:0.002, warp:0.9, decay:0.991, hue:185, spread:70, hueCycle:0.08, sym:8, speed:0.85, srcSize:1, srcPower:1, line:1.5, white:1.15, drift:0.1, sat:0.8 } },
+  { name:"放射フラッシュ", cat:"rays", hint:"光条と白飛び花弁・中心から爆ぜる", warp:13, src:11,
+    p:{ zoom:1.012, rot:0.003, warp:0.8, decay:0.982, hue:18, spread:300, hueCycle:0.12, sym:8, speed:1.05, srcSize:1.05, srcPower:1.2, line:1.2, white:1.25, drift:0.05, sat:0.88 } },
+  { name:"GEISS v2 網目輪", cat:"rays", hint:"紫に緑の放射×白い網目の輪", warp:13, src:12,
+    p:{ zoom:1.008, rot:0.002, warp:0.75, decay:0.987, hue:262, spread:178, hueCycle:0.05, sym:8, speed:0.9, srcSize:1.05, srcPower:1.1, line:1.45, white:1.2, drift:0.08, sat:0.88 } },
+  /* --- 既存プリセット（系統ごとに整理） --- */
+  { name:"五度圏スター", cat:"lightning", hint:"ねじれ×音波バー・12対称", warp:3, src:7,
+    p:{ zoom:1.008, rot:0.005, warp:0.65, decay:0.986, hue:200, spread:300, hueCycle:0.22, sym:12, speed:1.05, srcSize:1, srcPower:1, drift:0.2, sat:0.9 } },
+  { name:"深海の渦", cat:"swirl", hint:"渦×波形リング・青のうねり", warp:0, src:0,
+    p:{ zoom:1.009, rot:0.004, warp:0.8, decay:0.988, hue:185, spread:95, hueCycle:0.10, sym:6, speed:1, srcSize:1, srcPower:1, drift:0.35, sat:0.85 } },
+  { name:"螺旋銀河", cat:"swirl", hint:"対数螺旋×螺旋の腕", warp:7, src:3,
+    p:{ zoom:1.010, rot:0.004, warp:0.85, decay:0.99, hue:215, spread:125, hueCycle:0.10, sym:4, speed:0.95, srcSize:1.05, srcPower:1, drift:0.3, sat:0.87 } },
+  { name:"トーラスの流れ", cat:"swirl", hint:"環流×波形リング・輪の上を巡る", warp:10, src:0,
+    p:{ zoom:1.004, rot:0.002, warp:0.95, decay:0.992, hue:155, spread:205, hueCycle:0.15, sym:8, speed:0.85, srcSize:1.15, srcPower:0.95, drift:0.2, sat:0.85 } },
+  { name:"ブラックホール", cat:"rays", hint:"重力レンズ×トンネル輪・吸い込み", warp:9, src:6,
+    p:{ zoom:0.9995, rot:0.006, warp:1.0, decay:0.99, hue:255, spread:85, hueCycle:0.08, sym:6, speed:1, srcSize:1, srcPower:1.05, drift:0.1, sat:0.85 } },
+  { name:"放射の鼓動", cat:"rays", hint:"放射パルス×トンネル輪", warp:2, src:6,
+    p:{ zoom:1.009, rot:-0.002, warp:0.9, decay:0.985, hue:275, spread:110, hueCycle:0.13, sym:6, speed:1.15, srcSize:1, srcPower:1.05, drift:0.25, sat:0.9 } },
+  { name:"オーロラ曼荼羅", cat:"mandala", hint:"曼荼羅編み×花弁・8対称", warp:11, src:5,
+    p:{ zoom:1.006, rot:0.002, warp:0.7, decay:0.992, hue:120, spread:185, hueCycle:0.16, sym:8, speed:0.8, srcSize:1.05, srcPower:0.95, drift:0.2, sat:0.8 } },
+  { name:"花弁ローズ", cat:"mandala", hint:"カレイド×ローズ曲線・5対称", warp:4, src:1,
+    p:{ zoom:1.007, rot:0.003, warp:0.6, decay:0.987, hue:305, spread:70, hueCycle:0.14, sym:5, speed:0.9, srcSize:1.1, srcPower:1, drift:0.15, sat:0.78 } },
+  { name:"氷晶カレイド", cat:"mandala", hint:"カレイド×ドット格子・12対称", warp:4, src:8,
+    p:{ zoom:1.006, rot:0.0025, warp:0.55, decay:0.99, hue:190, spread:48, hueCycle:0.05, sym:12, speed:0.75, srcSize:1, srcPower:0.9, drift:0.1, sat:0.62 } },
+  { name:"黄金のねじれ", cat:"mandala", hint:"ねじれ×曼荼羅花弁・金の色", warp:3, src:5,
+    p:{ zoom:1.007, rot:0.004, warp:0.7, decay:0.991, hue:35, spread:48, hueCycle:0.04, sym:6, speed:0.8, srcSize:1.05, srcPower:1, drift:0.2, sat:0.9 } },
+  { name:"フラクタル夢", cat:"mandala", hint:"フラクタル折り×ローズ曲線", warp:5, src:1,
+    p:{ zoom:1.007, rot:0.0035, warp:0.8, decay:0.988, hue:265, spread:160, hueCycle:0.20, sym:6, speed:0.9, srcSize:1, srcPower:0.95, drift:0.2, sat:0.9 } },
+  { name:"星雲ドリフト", cat:"flow", hint:"波×星屑・長い残像", warp:1, src:4,
+    p:{ zoom:1.005, rot:0.0015, warp:0.75, decay:0.995, hue:245, spread:135, hueCycle:0.06, sym:6, speed:0.7, srcSize:1, srcPower:0.9, drift:0.6, sat:0.85 } },
+  { name:"溶岩流", cat:"flow", hint:"干渉縞×螺旋の腕・熱い色", warp:8, src:3,
+    p:{ zoom:1.008, rot:-0.003, warp:0.9, decay:0.984, hue:5, spread:58, hueCycle:0.05, sym:4, speed:1.1, srcSize:1, srcPower:1.1, drift:0.4, sat:0.95 } },
+  { name:"リサージュの糸", cat:"flow", hint:"3:2 の周波数比・糸の軌跡", warp:6, src:2,
+    p:{ zoom:1.007, rot:0.001, warp:0.6, decay:0.993, hue:40, spread:170, hueCycle:0.18, sym:6, speed:0.9, srcSize:1.05, srcPower:1, drift:0.25, sat:0.88 } },
+  { name:"サイケデリック虹", cat:"flow", hint:"渦×ローズ・色が回り続ける", warp:0, src:1,
+    p:{ zoom:1.011, rot:0.006, warp:0.9, decay:0.984, hue:0, spread:360, hueCycle:0.55, sym:7, speed:1.2, srcSize:1.05, srcPower:1.05, drift:0.45, sat:0.95 } },
+  { name:"静寂の残像", cat:"flow", hint:"波×星屑・ゆっくり静かに", warp:1, src:4,
+    p:{ zoom:1.003, rot:0.001, warp:0.45, decay:0.996, hue:210, spread:70, hueCycle:0.03, sym:6, speed:0.5, srcSize:1, srcPower:0.7, drift:0.5, sat:0.7 } },
+  /* --- Geiss公式スクリーンショット集の系統（重複は既存と統合） --- */
+  { name:"暗闇の細網流線", cat:"lightning", hint:"暗背景に細い網目と流線", warp:12, src:12,
+    p:{ zoom:1.004, rot:0.001, warp:0.85, decay:0.993, hue:282, spread:95, hueCycle:0.05, sym:8, speed:0.75, srcSize:1.1, srcPower:0.8, line:1.6, white:0.9, drift:0.1, sat:0.72 } },
+  { name:"青白い地平帯", cat:"lightning", hint:"水平の光の帯・青白い波形", warp:14, src:14,
+    p:{ zoom:1.002, rot:0, warp:0.9, decay:0.991, hue:202, spread:38, hueCycle:0.04, sym:6, speed:0.85, srcSize:1.05, srcPower:1.05, line:1.55, white:1.2, drift:0.03, sat:0.7 } },
+  { name:"緑の地平放射", cat:"lightning", hint:"緑の地平線から上下へ放射", warp:14, src:14,
+    p:{ zoom:1.003, rot:0, warp:0.95, decay:0.990, hue:136, spread:58, hueCycle:0.05, sym:6, speed:0.9, srcSize:1, srcPower:1.05, line:1.5, white:1.0, drift:0.03, sat:0.9 } },
+  { name:"青緑の地平", cat:"lightning", hint:"青緑の水平波形と幕", warp:14, src:14,
+    p:{ zoom:1.002, rot:0, warp:0.85, decay:0.992, hue:176, spread:46, hueCycle:0.04, sym:6, speed:0.8, srcSize:1, srcPower:0.95, line:1.5, white:0.9, drift:0.05, sat:0.88 } },
+  { name:"緑の水平波形渦", cat:"lightning", hint:"緑の水平波形が渦に巻く", warp:0, src:14,
+    p:{ zoom:1.005, rot:0.003, warp:0.85, decay:0.991, hue:130, spread:72, hueCycle:0.06, sym:6, speed:0.9, srcSize:1, srcPower:1.05, line:1.5, white:1.1, drift:0.08, sat:0.88 } },
+  { name:"紫の斜め稲妻帯", cat:"lightning", hint:"対角に走る紫の稲妻の帯", warp:16, src:18,
+    p:{ zoom:1.003, rot:0, warp:0.8, decay:0.991, hue:266, spread:48, hueCycle:0.05, sym:6, speed:0.95, srcSize:1.05, srcPower:1.1, line:1.6, white:1.2, drift:0.05, sat:0.92 } },
+  { name:"金の糸と白い点線", cat:"lightning", hint:"金色の糸に白い点線が走る", warp:16, src:24,
+    p:{ zoom:1.004, rot:0.001, warp:0.75, decay:0.992, hue:42, spread:36, hueCycle:0.03, sym:6, speed:0.9, srcSize:1.05, srcPower:1.05, line:1.55, white:1.3, drift:0.05, sat:0.9 } },
+  { name:"緑の輪波形", cat:"lightning", hint:"緑の輪と波形ライン", warp:10, src:0,
+    p:{ zoom:1.006, rot:0.002, warp:0.8, decay:0.990, hue:132, spread:44, hueCycle:0.05, sym:8, speed:0.95, srcSize:1.05, srcPower:1.05, line:1.5, white:1.0, drift:0.08, sat:0.92 } },
+  { name:"青の斜光", cat:"lightning", hint:"青い斜めの光の流れ", warp:16, src:10,
+    p:{ zoom:1.004, rot:0, warp:0.9, decay:0.992, hue:228, spread:42, hueCycle:0.04, sym:6, speed:0.85, srcSize:0.9, srcPower:0.95, line:1.55, white:0.9, drift:0.08, sat:0.92 } },
+  { name:"紫の斜流", cat:"lightning", hint:"紫の斜め流線", warp:16, src:10,
+    p:{ zoom:1.004, rot:0, warp:0.9, decay:0.992, hue:276, spread:62, hueCycle:0.06, sym:6, speed:0.85, srcSize:0.9, srcPower:0.95, line:1.55, white:0.85, drift:0.1, sat:0.9 } },
+  { name:"緑の渦", cat:"swirl", hint:"鮮やかな緑の渦の糸", warp:0, src:13,
+    p:{ zoom:1.007, rot:0.005, warp:0.85, decay:0.990, hue:136, spread:46, hueCycle:0.05, sym:6, speed:1, srcSize:1, srcPower:1.05, line:1.55, white:0.9, drift:0.12, sat:0.95 } },
+  { name:"紫のうねり", cat:"swirl", hint:"紫一色の大きなうねり", warp:1, src:10,
+    p:{ zoom:1.005, rot:0.002, warp:0.9, decay:0.993, hue:276, spread:56, hueCycle:0.05, sym:6, speed:0.8, srcSize:0.85, srcPower:0.95, line:1.45, white:0.7, drift:0.25, sat:0.96 } },
+  { name:"紫の渦", cat:"swirl", hint:"紫の渦巻く糸", warp:0, src:13,
+    p:{ zoom:1.007, rot:0.005, warp:0.85, decay:0.990, hue:282, spread:52, hueCycle:0.06, sym:6, speed:1, srcSize:1, srcPower:1.05, line:1.55, white:0.9, drift:0.12, sat:0.94 } },
+  { name:"渦巻き模様", cat:"swirl", hint:"二重渦が左右対称に模様を作る", warp:15, src:13,
+    p:{ zoom:1.005, rot:0.002, warp:0.9, decay:0.992, hue:86, spread:62, hueCycle:0.05, sym:5, speed:0.85, srcSize:1, srcPower:1, line:1.5, white:0.8, drift:0.05, sat:0.85 } },
+  { name:"黄緑の網目", cat:"swirl", hint:"黄緑の細かい網目", warp:12, src:12,
+    p:{ zoom:1.005, rot:0.002, warp:0.8, decay:0.991, hue:82, spread:48, hueCycle:0.04, sym:8, speed:0.85, srcSize:1.05, srcPower:1, line:1.55, white:0.85, drift:0.08, sat:0.88 } },
+  { name:"緑の網目半円", cat:"swirl", hint:"半円に張る緑の網目", warp:11, src:21,
+    p:{ zoom:1.005, rot:0.001, warp:0.7, decay:0.992, hue:132, spread:52, hueCycle:0.05, sym:8, speed:0.85, srcSize:1.1, srcPower:1.05, line:1.55, white:0.95, drift:0.05, sat:0.9 } },
+  { name:"モノクロの羽根", cat:"swirl", hint:"色を消した羽根状の流線", warp:16, src:20,
+    p:{ zoom:1.004, rot:0, warp:0.8, decay:0.993, hue:220, spread:18, hueCycle:0, sym:6, speed:0.8, srcSize:1.1, srcPower:1, line:1.55, white:1.1, drift:0.08, sat:0.06 } },
+  { name:"緑の扇状放射", cat:"rays", hint:"緑の光条が扇に開く", warp:17, src:23,
+    p:{ zoom:1.006, rot:0, warp:0.8, decay:0.989, hue:136, spread:62, hueCycle:0.05, sym:12, speed:0.95, srcSize:1.05, srcPower:1.1, line:1.45, white:0.9, drift:0.03, sat:0.92 } },
+  { name:"紫の扇", cat:"rays", hint:"紫の扇状の光条", warp:17, src:23,
+    p:{ zoom:1.006, rot:0, warp:0.8, decay:0.989, hue:276, spread:58, hueCycle:0.06, sym:12, speed:0.95, srcSize:1.05, srcPower:1.1, line:1.45, white:0.85, drift:0.03, sat:0.92 } },
+  { name:"緑の交差光線", cat:"rays", hint:"緑の対角光線が交差する", warp:13, src:22,
+    p:{ zoom:1.008, rot:0.002, warp:0.8, decay:0.988, hue:140, spread:46, hueCycle:0.05, sym:8, speed:1, srcSize:1.05, srcPower:1.1, line:1.55, white:1.05, drift:0.03, sat:0.92 } },
+  { name:"赤い放射", cat:"rays", hint:"赤一色の放射フラッシュ", warp:13, src:11,
+    p:{ zoom:1.012, rot:0.003, warp:0.8, decay:0.984, hue:358, spread:32, hueCycle:0.03, sym:8, speed:1.1, srcSize:1.05, srcPower:1.2, line:1.35, white:1.1, drift:0.03, sat:0.98 } },
+  { name:"緑の爆発", cat:"rays", hint:"緑の光条が爆ぜる", warp:13, src:11,
+    p:{ zoom:1.013, rot:0.004, warp:0.85, decay:0.984, hue:136, spread:72, hueCycle:0.07, sym:8, speed:1.2, srcSize:1.05, srcPower:1.2, line:1.35, white:1.1, drift:0.05, sat:0.92 } },
+  { name:"紫の放射と星屑", cat:"rays", hint:"紫の放射の中心に星屑", warp:13, src:4,
+    p:{ zoom:1.009, rot:0.003, warp:0.85, decay:0.990, hue:276, spread:84, hueCycle:0.06, sym:10, speed:0.95, srcSize:1, srcPower:1.1, line:1.4, white:1.0, drift:0.08, sat:0.9 } },
+  { name:"縦の光柱と円", cat:"mono", hint:"円の中に立つ金の光の柱", warp:19, src:15,
+    p:{ zoom:1.004, rot:0, warp:0.8, decay:0.991, hue:44, spread:150, hueCycle:0.04, sym:6, speed:0.9, srcSize:1.1, srcPower:1.15, line:1.5, white:1.2, drift:0.02, sat:0.85 } },
+  { name:"ピンクの同心円", cat:"mono", hint:"ピンクの同心円が脈打つ", warp:18, src:16,
+    p:{ zoom:1.005, rot:0.001, warp:0.8, decay:0.990, hue:326, spread:36, hueCycle:0.04, sym:6, speed:0.95, srcSize:1.05, srcPower:1.1, line:1.5, white:0.85, drift:0.03, sat:0.96 } },
+  { name:"青金の同心円", cat:"mono", hint:"青と金の同心円", warp:18, src:16,
+    p:{ zoom:1.005, rot:0.001, warp:0.8, decay:0.991, hue:212, spread:155, hueCycle:0.05, sym:8, speed:0.9, srcSize:1.05, srcPower:1.05, line:1.5, white:0.9, drift:0.03, sat:0.88 } },
+  { name:"紫の光の輪", cat:"mono", hint:"紫の同心の光の輪", warp:18, src:16,
+    p:{ zoom:1.005, rot:0.001, warp:0.8, decay:0.991, hue:272, spread:62, hueCycle:0.05, sym:6, speed:0.9, srcSize:1.1, srcPower:1.1, line:1.5, white:1.1, drift:0.03, sat:0.92 } },
+  { name:"赤金の車輪", cat:"mono", hint:"赤と金のスポーク車輪", warp:3, src:17,
+    p:{ zoom:1.006, rot:0.003, warp:0.65, decay:0.990, hue:14, spread:58, hueCycle:0.04, sym:12, speed:0.9, srcSize:1.05, srcPower:1.1, line:1.5, white:0.9, drift:0.03, sat:0.94 } },
+  { name:"黄緑の球体", cat:"mono", hint:"黄緑の球に網目が張る", warp:20, src:19,
+    p:{ zoom:1.004, rot:0.001, warp:0.75, decay:0.992, hue:84, spread:52, hueCycle:0.04, sym:6, speed:0.85, srcSize:1.1, srcPower:1.05, line:1.5, white:0.8, drift:0.03, sat:0.88 } },
+  { name:"緑の稲妻柱", cat:"mono", hint:"緑の稲妻が柱に立つ", warp:19, src:15,
+    p:{ zoom:1.004, rot:0, warp:0.85, decay:0.990, hue:136, spread:46, hueCycle:0.04, sym:6, speed:1, srcSize:1.05, srcPower:1.15, line:1.55, white:1.2, drift:0.02, sat:0.94 } },
+  { name:"ピンクの柱", cat:"mono", hint:"ピンクの光の柱", warp:19, src:15,
+    p:{ zoom:1.004, rot:0, warp:0.8, decay:0.991, hue:322, spread:48, hueCycle:0.05, sym:6, speed:0.95, srcSize:1.05, srcPower:1.1, line:1.5, white:1.1, drift:0.02, sat:0.92 } },
+  { name:"金の柱", cat:"mono", hint:"金色の光の柱と幕", warp:19, src:15,
+    p:{ zoom:1.004, rot:0, warp:0.8, decay:0.992, hue:42, spread:36, hueCycle:0.03, sym:6, speed:0.9, srcSize:1.05, srcPower:1.1, line:1.5, white:1.15, drift:0.02, sat:0.92 } }
+];
+
+/* ---------- 状態 ---------- */
+var cur = Object.assign({}, DEFAULTS);   // 現在値（滑らかに遷移）
+var tgt = Object.assign({}, DEFAULTS);   // 目標値
+var warpA = 0, warpB = 0, warpMix = 1;   // 数式クロスフェード
+var srcA = 0, srcB = 0, srcMix = 1;
+var label = "青い渦スワール";
+var auto = true, nextAutoAt = performance.now() + 16000;
+var paused = false;
+var lerpRate = 2.5;
+var simTime = 0;
+var touch = { x: 0, y: 0, strength: 0, down: false };
+var burst = { x: 0, y: 0, age: 99 };
+var audio = { on: false, level: 0, bass: 0, ctx: null, analyser: null, stream: null, data: null };
+
+function $(id){ return document.getElementById(id); }
+var toastTimer = 0;
+function toast(msg){
+  var el = $("toast"); el.textContent = msg; el.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(function(){ el.classList.remove("show"); }, 2600);
+}
+function rand(a, b){ return a + Math.random() * (b - a); }
+function pick(arr){ return arr[Math.floor(Math.random() * arr.length)]; }
+
+/* ---------- WebGL ---------- */
+var canvas = $("gl");
+/* preserveDrawingBuffer は毎フレームのコピーを強いてスマホで重くなるため使わない。
+   PNG保存は display() 直後の同じタスクで toBlob するので問題ない。 */
+var gl = canvas.getContext("webgl", { preserveDrawingBuffer: false, antialias: false, alpha: false, powerPreference: "high-performance" })
+      || canvas.getContext("experimental-webgl");
+if (!gl) { $("nogl").style.display = "grid"; $("status").textContent = "WebGL 非対応"; throw new Error("no webgl"); }
+
+var VERT = "attribute vec2 aPos; varying vec2 vUv;" +
+  "void main(){ vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }";
+
+var FRAG_FEEDBACK = [
+"precision highp float;",
+"varying vec2 vUv;",
+"uniform sampler2D uPrev;",
+"uniform vec2 uRes;",
+"uniform float uTime, uFrame, uZoom, uRot, uWarp, uDecay, uHue, uSpread, uHueCycle;",
+"uniform float uSym, uSrcSize, uSrcPower, uSat, uDrift, uAudio, uBass, uLine, uWhite;",
+"uniform float uWarpA, uWarpB, uWarpMix, uSrcA, uSrcB, uSrcMix;",
+"uniform vec4 uTouch;",   /* xy:位置(p空間) z:強さ w:波紋の年齢 */
+"uniform vec3 uBurst;",   /* xy:位置 z:年齢 */
+"const float PI = 3.14159265;",
+"const float TAU = 6.2831853;",
+"mat2 rot2(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }",
+"float hash(vec2 p){ vec2 q = fract(p * vec2(123.34, 456.21)); q += dot(q, q + 45.32); return fract(q.x * q.y); }",
+"vec3 hsv2rgb(vec3 c){",
+"  vec3 p = abs(fract(c.xxx + vec3(0.0, 2.0/3.0, 1.0/3.0)) * 6.0 - 3.0);",
+"  return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y);",
+"}",
+"vec3 palette(float x){",
+"  float h = mod(uHue + x * uSpread + uTime * uHueCycle * 14.0, 360.0) / 360.0;",
+"  return hsv2rgb(vec3(h, uSat, 1.0));",
+"}",
+"vec3 hueRotate(vec3 col, float deg){",
+"  float a = radians(deg); float c = cos(a), s = sin(a);",
+"  mat3 m = mat3(0.299+0.701*c+0.168*s, 0.587-0.587*c+0.330*s, 0.114-0.114*c-0.500*s,",
+"                0.299-0.299*c-0.328*s, 0.587+0.413*c+0.035*s, 0.114-0.114*c+0.292*s,",
+"                0.299-0.300*c+1.250*s, 0.587-0.588*c-1.050*s, 0.114+0.886*c-0.203*s);",
+"  return col * m;",
+"}",
+/* --- ワープ数式: 前フレームの参照位置 p を歪ませる --- */
+"vec2 twistAround(vec2 p, vec2 c, float w){",
+"  vec2 d = p - c; float r = length(d);",
+"  float a = atan(d.y, d.x) + w * 0.028 / (r + 0.14);",
+"  return c + vec2(cos(a), sin(a)) * r;",
+"}",
+"vec2 warpP(vec2 p, float mode){",
+"  float r = length(p); float a = atan(p.y, p.x); float w = uWarp * (1.0 + uBass * 0.7) * uFrame;",
+"  if (mode < 0.5) {",                       /* 渦 */
+"    a += w * 0.022 / (r + 0.15);",
+"    return vec2(cos(a), sin(a)) * r;",
+"  } else if (mode < 1.5) {",                /* 波 */
+"    return p + w * 0.011 * vec2(sin(p.y * 15.0 + uTime * 1.7), cos(p.x * 15.0 - uTime * 1.35));",
+"  } else if (mode < 2.5) {",                /* 放射パルス */
+"    return p * (1.0 + w * 0.013 * sin(r * 24.0 - uTime * 2.4));",
+"  } else if (mode < 3.5) {",                /* ねじれ */
+"    a += w * 0.11 * r;",
+"    return vec2(cos(a), sin(a)) * r;",
+"  } else if (mode < 4.5) {",                /* カレイド */
+"    float n = max(floor(uSym + 0.5), 2.0); float sector = TAU / n;",
+"    a = mod(a + uTime * 0.015, sector); a = abs(a - sector * 0.5);",
+"    return vec2(cos(a), sin(a)) * r;",
+"  } else if (mode < 5.5) {",                /* フラクタル折り */
+"    vec2 q = p;",
+"    for (int i = 0; i < 3; i++) {",
+"      q = abs(q) - vec2(0.16, 0.11);",
+"      q = rot2(0.55 + w * 0.25) * q;",
+"      q *= 0.94;",
+"    }",
+"    return mix(p, q * 1.55, clamp(w, 0.0, 1.2) * 0.30);",
+"  } else if (mode < 6.5) {",                /* リサージュ流 3:2 */
+"    return p + w * 0.010 * vec2(sin(uTime * 1.05 + p.y * 5.0), sin(uTime * 0.70 + p.x * 5.0));",
+"  } else if (mode < 7.5) {",                /* 対数螺旋 */
+"    a += w * 0.055 * log(r + 0.08);",
+"    return vec2(cos(a), sin(a)) * r * (1.0 + w * 0.004);",
+"  } else if (mode < 8.5) {",                /* 干渉縞 */
+"    float ph = p.x * p.y * 42.0;",
+"    return p + w * 0.008 * vec2(sin(ph + uTime * 1.3), cos(ph - uTime * 1.1))",
+"             + w * 0.004 * vec2(sin(p.y * 26.0), cos(p.x * 26.0));",
+"  } else if (mode < 9.5) {",                /* 重力レンズ */
+"    a += w * 0.020 / (r + 0.18);",
+"    float pull = 1.0 - clamp(w * 0.0075 / (r * r + 0.03), 0.0, 0.07);",
+"    return vec2(cos(a), sin(a)) * r * pull;",
+"  } else if (mode < 10.5) {",               /* トーラス環流 */
+"    float ring = exp(-pow((r - 0.34) * 4.2, 2.0));",
+"    a += w * 0.055 * ring;",
+"    return vec2(cos(a), sin(a)) * r * (1.0 + w * 0.010 * sin(uTime * 1.2 - r * 9.0) * ring);",
+"  } else if (mode < 11.5) {",               /* 曼荼羅編み */
+"    float n = max(uSym, 3.0);",
+"    a += w * 0.030 * sin(n * a + uTime * 0.9);",
+"    return vec2(cos(a), sin(a)) * r * (1.0 + w * 0.012 * sin(n * a - uTime * 1.1));",
+"  } else if (mode < 12.5) {",               /* 流線フィールド */
+"    vec2 flow = vec2(sin(p.y * 12.0 + uTime * 0.9) + 0.6 * sin((p.x - p.y) * 8.0 - uTime * 0.6),",
+"                     cos(p.x * 12.0 - uTime * 0.8) + 0.6 * cos((p.x + p.y) * 8.0 + uTime * 0.5));",
+"    return p - w * 0.0085 * flow;",
+"  } else if (mode < 13.5) {",               /* 放射ストリーク */
+"    a += w * 0.006 * sin(max(uSym, 3.0) * a);",
+"    return vec2(cos(a), sin(a)) * r * (1.0 - w * 0.020);",
+"  } else if (mode < 14.5) {",               /* ホライズン放射 */
+"    return vec2(p.x * (1.0 - w * 0.007) + w * 0.003 * sin(p.y * 18.0 - uTime),",
+"                p.y * (1.0 - w * 0.034));",
+"  } else if (mode < 15.5) {",               /* 二重渦 */
+"    vec2 c1 = 0.20 * vec2(cos(uTime * 0.31), sin(uTime * 0.31));",
+"    vec2 q = twistAround(p, c1, w);",
+"    return twistAround(q, -c1, -w * 0.85);",
+"  } else if (mode < 16.5) {",               /* 斜め流れ */
+"    float ph = (p.x + p.y) * 16.0 - uTime * 1.6;",
+"    return p - w * 0.013 * vec2(0.82, 0.57) + w * 0.0035 * vec2(sin(ph), -sin(ph));",
+"  } else if (mode < 17.5) {",               /* 扇の開き */
+"    float aa = atan(p.x, p.y) * (1.0 + w * 0.030);",
+"    return vec2(sin(aa), cos(aa)) * r * (1.0 - w * 0.009);",
+"  } else if (mode < 18.5) {",               /* 同心パルス */
+"    return p * (1.0 + w * 0.020 * sin(r * 34.0 - uTime * 2.3));",
+"  } else if (mode < 19.5) {",               /* 光柱ワープ */
+"    return vec2(p.x * (1.0 + w * 0.038), p.y * (1.0 - w * 0.005));",
+"  } else {",                                /* 球面レンズ */
+"    float bulge = exp(-r * r * 5.5);",
+"    float aa2 = a + w * 0.020 * bulge;",
+"    return vec2(cos(aa2), sin(aa2)) * r * (1.0 - w * 0.034 * bulge);",
+"  }",
+"}",
+/* --- 光の発生源: vec2(輝き, 色位置) --- */
+"vec3 sourceGlow(vec2 p, float mode){",
+"  float r = length(p); float a = atan(p.y, p.x);",
+"  float n = max(uSym, 2.0); float sz = uSrcSize; float g = 0.0; float cx = r * 1.6; float wh = 0.0;",
+"  if (mode < 0.5) {",                       /* 波形リング */
+"    float R = (0.30 + 0.045 * sin(n * a + uTime * 1.6) + uBass * 0.07) * sz;",
+"    g = exp(-pow((r - R) / (0.0075 / uLine), 2.0));",
+"    g += 0.55 * exp(-pow((r - R * 0.60) / (0.006 / uLine), 2.0));",
+"    cx = 0.5 + 0.5 * sin(a * 2.0 + uTime * 0.4) + r;",
+"  } else if (mode < 1.5) {",                /* ローズ曲線 */
+"    float R = 0.40 * sz * pow(abs(cos(0.5 * n * a + uTime * 0.12)), 0.65) + 0.015;",
+"    g = exp(-pow((r - R) / (0.007 / uLine), 2.0));",
+"    g += 0.30 * exp(-pow((r - R * 0.55) / 0.0055, 2.0));",
+"    cx = r * 2.2;",
+"  } else if (mode < 2.5) {",                /* リサージュ 3:2 */
+"    float d = 9.0;",
+"    for (int i = 0; i < 30; i++) {",
+"      float s = float(i) / 30.0 * TAU;",
+"      vec2 pt = vec2(sin(3.0 * s + uTime * 0.45), sin(2.0 * s)) * 0.33 * sz;",
+"      d = min(d, length(p - pt));",
+"    }",
+"    g = exp(-pow(d / 0.0105, 2.0));",
+"    cx = 0.5 + p.x + p.y;",
+"  } else if (mode < 3.5) {",                /* 螺旋の腕 */
+"    float arms = max(floor(n * 0.5 + 0.5), 2.0);",
+"    float ph = arms * a - r * 26.0 / sz + uTime * 2.0;",
+"    g = pow(0.5 + 0.5 * sin(ph), 6.0) * smoothstep(0.62 * sz, 0.16 * sz, r) * smoothstep(0.015, 0.10, r);",
+"    cx = r * 2.4;",
+"  } else if (mode < 4.5) {",                /* 星屑 */
+"    vec2 gp = p * (9.0 / sz); vec2 id = floor(gp); vec2 gv = fract(gp) - 0.5;",
+"    float h = hash(id);",
+"    vec2 off = vec2(hash(id + 7.1), hash(id + 3.7)) - 0.5;",
+"    float d = length(gv - off * 0.62);",
+"    float tw = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTime * 2.2 + h * 43.0), 2.0);",
+"    g = exp(-pow(d / 0.034, 2.0)) * tw * step(0.42, h);",
+"    cx = h * 1.4 + r;",
+"  } else if (mode < 5.5) {",                /* 曼荼羅花弁 */
+"    float petal = pow(abs(sin(0.5 * n * a + uTime * 0.25)), 1.4);",
+"    float R = (0.11 + 0.30 * petal) * sz;",
+"    g = exp(-pow((r - R) / (0.0065 / uLine), 2.0));",
+"    g += 0.6 * exp(-pow((r - R * 0.55) / 0.005, 2.0));",
+"    g += 0.8 * exp(-pow(r / (0.045 * sz), 2.0));",
+"    cx = petal + r;",
+"  } else if (mode < 6.5) {",                /* トンネル輪 */
+"    g = pow(0.5 + 0.5 * sin(2.1 / (r / sz + 0.09) - uTime * 3.0), 4.0)",
+"        * smoothstep(0.68, 0.18, r) * smoothstep(0.008, 0.05, r);",
+"    cx = 1.2 / (r + 0.25);",
+"  } else if (mode < 7.5) {",                /* 音波バー */
+"    float sectors = 24.0;",
+"    float sa = (a + PI) / TAU * sectors;",
+"    float sector = floor(sa); float frac = fract(sa);",
+"    float lvl = 0.5 + 0.5 * sin(uTime * 2.6 + sector * 2.71) * sin(uTime * 1.3 + sector * 0.9);",
+"    lvl = mix(lvl, clamp(lvl * 0.4 + uAudio * (0.4 + hash(vec2(sector, 1.0))), 0.0, 1.0), step(0.01, uAudio));",
+"    float R = (0.15 + 0.30 * lvl) * sz;",
+"    float barMask = smoothstep(0.06, 0.22, frac) * smoothstep(0.94, 0.78, frac);",
+"    g = exp(-pow((r - R) / (0.007 / uLine), 2.0)) * barMask;",
+"    g += 0.35 * step(0.13 * sz, r) * step(r, R) * barMask;",
+"    cx = sector / sectors * 1.6;",
+"  } else if (mode < 8.5) {",                /* ドット格子 */
+"    vec2 gp = p * (7.0 / sz); vec2 id = floor(gp); vec2 gv = fract(gp) - 0.5;",
+"    float pulse = 0.10 + 0.07 * sin(uTime * 2.0 + length(id) * 1.3);",
+"    g = smoothstep(pulse, pulse - 0.06, length(gv)) * 0.85;",
+"    cx = hash(id) + r * 0.8;",
+"  } else if (mode < 9.5) {",                /* 稲妻波形＋オーロラ幕 */
+"    float x = p.x * 2.4 / sz;",
+"    float jag = (0.085 * sin(x * 4.2 + uTime * 1.25) + 0.045 * sin(x * 9.7 - uTime * 2.0)",
+"               + 0.022 * sin(x * 21.0 + uTime * 3.4) + 0.010 * sin(x * 47.0 - uTime * 5.2)) * sz;",
+"    float d = abs(p.y - jag);",
+"    float core = exp(-pow(d / (0.0036 / uLine), 2.0));",
+"    float halo = 0.38 * exp(-pow(d / (0.013 / uLine), 2.0));",
+"    float curtain = 0.10 * exp(-abs(p.y - jag - 0.10 * sz) * 5.5) * (0.6 + 0.4 * sin(x * 3.0 - uTime * 0.7));",
+"    g = core + halo + curtain;",
+"    cx = 0.25 + 0.35 * sin(x * 1.5 + uTime * 0.3);",
+"    wh = clamp((core + 0.35 * halo) / max(g, 0.001), 0.0, 1.0) * 0.92;",
+"  } else if (mode < 10.5) {",               /* 流線群 */
+"    float ph = (p.x * 16.0 + 3.2 * sin(p.y * 10.0 - uTime * 0.9)",
+"              + 2.0 * sin((p.x + p.y) * 8.0 + uTime * 0.6)) / sz;",
+"    g = pow(0.5 + 0.5 * sin(ph - uTime * 2.2), 20.0 * uLine) * 0.95",
+"      + 0.45 * pow(0.5 + 0.5 * sin(ph * 2.17 + 1.7 - uTime * 3.0), 28.0 * uLine);",
+"    g *= 0.35 + 0.65 * smoothstep(0.85, 0.25, r);",
+"    cx = 0.15 + 0.5 * fract(ph * 0.045) + r * 0.7;",
+"    wh = 0.38;",
+"  } else if (mode < 11.5) {",               /* 放射光条＋白い花弁 */
+"    float nn = max(uSym, 4.0);",
+"    float ray = pow(0.5 + 0.5 * sin(nn * 2.0 * a + 1.8 * sin(r * 9.0 - uTime * 1.4)), 3.5) * exp(-r * 2.0 / sz);",
+"    float thin = pow(0.5 + 0.5 * sin(nn * 6.0 * a - uTime * 0.8), 24.0 * uLine) * smoothstep(0.72, 0.12, r);",
+"    float petal = pow(abs(sin(0.5 * nn * a + uTime * 0.35)), 1.6) * exp(-pow((r - 0.23 * sz) / (0.14 * sz), 2.0));",
+"    float core = exp(-pow(r / (0.075 * sz), 2.0));",
+"    g = ray * 0.85 + thin * 0.7 + petal * 1.15 + core * 1.2;",
+"    cx = (ray * (0.5 + 0.5 * sin(a * 2.0)) + thin * 0.8 + petal * 0.15 + core * 0.1) / max(g, 0.001);",
+"    wh = clamp((petal * 0.85 + core) / max(g, 0.001), 0.0, 1.0) * 0.9;",
+"  } else if (mode < 12.5) {",               /* 網目リング＋緑の放射 */
+"    float R = 0.30 * sz;",
+"    float band = exp(-pow((r - R) / (0.17 * sz), 2.0));",
+"    float spokes = pow(0.5 + 0.5 * sin(36.0 * a + 5.0 * sin(r * 26.0 - uTime)), 22.0 * uLine);",
+"    float rings = pow(0.5 + 0.5 * sin(r * 95.0 / sz - uTime * 1.6), 22.0 * uLine);",
+"    float diag = pow(0.5 + 0.5 * sin(18.0 * a + r * 62.0 / sz), 26.0 * uLine)",
+"               + pow(0.5 + 0.5 * sin(18.0 * a - r * 62.0 / sz + uTime), 26.0 * uLine);",
+"    float web = band * (spokes + rings + diag * 0.7);",
+"    float rays = pow(0.5 + 0.5 * sin(max(uSym, 4.0) * 2.0 * a), 4.0) * smoothstep(0.78, 0.18, r) * 0.8;",
+"    float rim = exp(-pow((r - R) / (0.006 / uLine), 2.0));",
+"    g = web + rays + rim * 0.9;",
+"    cx = (web * 0.08 + rim * 0.08 + rays * 0.96) / max(g, 0.001);",
+"    wh = clamp((web + rim) / max(g, 0.001), 0.0, 1.0) * 0.92;",
+"  } else if (mode < 13.5) {",               /* 渦の糸 */
+"    float arms = max(floor(n * 0.5 + 0.5), 2.0);",
+"    float ph = arms * a + 13.0 * log(r + 0.05) / sz - uTime * 1.8;",
+"    float ph2 = arms * 2.0 * a + 24.0 * log(r + 0.05) / sz - uTime * 2.6;",
+"    g = pow(0.5 + 0.5 * sin(ph), 18.0 * uLine) + 0.5 * pow(0.5 + 0.5 * sin(ph2), 26.0 * uLine);",
+"    g *= smoothstep(0.72, 0.20, r) * smoothstep(0.012, 0.07, r);",
+"    cx = r * 1.8;",
+"    wh = 0.42;",
+"  } else if (mode < 14.5) {",               /* 地平波形（上下2本） */
+"    float x = p.x * 2.4 / sz;",
+"    float wave = (0.028 * sin(x * 5.0 + uTime * 1.5) + 0.016 * sin(x * 12.0 - uTime * 2.3)",
+"                + 0.007 * sin(x * 29.0 + uTime * 3.8)) * sz;",
+"    float y0 = 0.075 * sz + wave;",
+"    float d = min(abs(p.y - y0), abs(p.y + y0));",
+"    float core = exp(-pow(d / (0.0034 / uLine), 2.0));",
+"    float halo = 0.35 * exp(-pow(d / (0.012 / uLine), 2.0));",
+"    float fill = 0.06 * exp(-abs(p.y) * 7.0);",
+"    g = core + halo + fill;",
+"    cx = 0.2 + abs(p.y);",
+"    wh = clamp((core + 0.3 * halo) / max(g, 0.001), 0.0, 1.0) * 0.85;",
+"  } else if (mode < 15.5) {",               /* 縦の光柱＋円 */
+"    float lineX = (0.018 * sin(p.y * 7.0 + uTime * 1.4) + 0.008 * sin(p.y * 19.0 - uTime * 2.6)) * sz;",
+"    float d = abs(p.x - lineX);",
+"    float core = exp(-pow(d / (0.0055 / uLine), 2.0));",
+"    float halo = 0.42 * exp(-pow(d / (0.020 / uLine), 2.0));",
+"    float curtain = 0.13 * exp(-abs(p.x) * 4.2) * (0.65 + 0.35 * sin(p.y * 9.0 - uTime));",
+"    float ring = 0.75 * exp(-pow((r - 0.33 * sz) / (0.006 / uLine), 2.0));",
+"    g = core + halo + curtain + ring;",
+"    cx = (core * 0.12 + halo * 0.3 + curtain * 0.55 + ring * 0.95) / max(g, 0.001);",
+"    wh = clamp((core + 0.4 * halo) / max(g, 0.001), 0.0, 1.0) * 0.9;",
+"  } else if (mode < 16.5) {",               /* 同心円リング */
+"    float rings = pow(0.5 + 0.5 * sin(r * 68.0 / sz - uTime * 2.1), 16.0 * uLine);",
+"    float rings2 = pow(0.5 + 0.5 * sin(r * 31.0 / sz + uTime * 1.2), 10.0 * uLine);",
+"    g = (rings + 0.55 * rings2) * (1.0 - smoothstep(0.30 * sz, 0.66 * sz, r));",
+"    g += 0.9 * exp(-pow(r / (0.05 * sz), 2.0));",
+"    cx = r * 2.1;",
+"    wh = 0.28;",
+"  } else if (mode < 17.5) {",               /* 車輪スポーク */
+"    float spokes = pow(0.5 + 0.5 * sin(n * a + uTime * 0.45), 20.0 * uLine);",
+"    float band = smoothstep(0.03, 0.11, r) * (1.0 - smoothstep(0.34 * sz, 0.46 * sz, r));",
+"    float rim = exp(-pow((r - 0.40 * sz) / (0.007 / uLine), 2.0));",
+"    float inner = 0.7 * exp(-pow((r - 0.19 * sz) / (0.006 / uLine), 2.0));",
+"    float hub = exp(-pow(r / (0.045 * sz), 2.0));",
+"    g = spokes * band + rim + inner + hub;",
+"    cx = r * 2.3 + 0.25 * sin(n * a);",
+"    wh = clamp(hub / max(g, 0.001), 0.0, 1.0) * 0.7;",
+"  } else if (mode < 18.5) {",               /* 斜め稲妻帯 */
+"    float v = (p.x - p.y) * 0.7071;",
+"    float dd = (p.x + p.y) * 0.7071;",
+"    float jag = (0.030 * sin(v * 13.0 + uTime * 1.9) + 0.014 * sin(v * 31.0 - uTime * 3.1)",
+"               + 0.006 * sin(v * 67.0 + uTime * 5.0)) * sz;",
+"    float d1 = abs(dd - jag);",
+"    float d2 = abs(dd - 0.20 * sz - jag * 0.7);",
+"    float core = exp(-pow(d1 / (0.0042 / uLine), 2.0)) + 0.75 * exp(-pow(d2 / (0.0036 / uLine), 2.0));",
+"    float halo = 0.40 * exp(-pow(d1 / (0.016 / uLine), 2.0)) + 0.25 * exp(-pow(d2 / (0.013 / uLine), 2.0));",
+"    float wash = 0.10 * exp(-abs(dd - 0.10 * sz) * 5.0);",
+"    g = core + halo + wash;",
+"    cx = 0.18 + 0.4 * abs(dd);",
+"    wh = clamp((core + 0.35 * halo) / max(g, 0.001), 0.0, 1.0) * 0.88;",
+"  } else if (mode < 19.5) {",               /* 球体網目 */
+"    float R = 0.37 * sz;",
+"    float inside = 1.0 - smoothstep(R * 0.94, R, r);",
+"    float shade = sqrt(max(0.0, 1.0 - pow(min(r / R, 1.0), 2.0)));",
+"    float lat = pow(0.5 + 0.5 * sin(p.y * 52.0 / sz + shade * 3.0 - uTime * 0.7), 14.0 * uLine);",
+"    float lon = pow(0.5 + 0.5 * sin(p.x * 30.0 / (sz * (shade + 0.28)) + uTime * 0.9), 14.0 * uLine);",
+"    float rim = exp(-pow((r - R) / (0.006 / uLine), 2.0));",
+"    g = inside * (0.30 * shade + 0.55 * lat + 0.55 * lon) + rim * 0.9;",
+"    cx = 0.15 + shade * 0.8;",
+"    wh = 0.18;",
+"  } else if (mode < 20.5) {",               /* 羽根流線 */
+"    float u = (p.x - p.y) * 0.7071;",
+"    float v = (p.x + p.y) * 0.7071;",
+"    float barbs = pow(0.5 + 0.5 * sin((u + abs(v) * 0.85) * 58.0 / sz - uTime * 1.8), 16.0 * uLine);",
+"    float shape = exp(-abs(v) * 3.6) * (1.0 - smoothstep(0.28, 0.72, abs(u)));",
+"    float shaft = exp(-pow(v / (0.0045 / uLine), 2.0)) * (1.0 - smoothstep(0.35, 0.75, abs(u)));",
+"    g = barbs * shape + shaft * 0.9;",
+"    cx = 0.3 + abs(v);",
+"    wh = 0.5;",
+"  } else if (mode < 21.5) {",               /* 半円網目 */
+"    vec2 q = p - vec2(0.0, -0.06 * sz);",
+"    float r2 = length(q); float a2 = atan(q.y, q.x);",
+"    float halfMask = smoothstep(-0.03, 0.05, q.y);",
+"    float band = exp(-pow((r2 - 0.33 * sz) / (0.17 * sz), 2.0)) * halfMask;",
+"    float spokes = pow(0.5 + 0.5 * sin(30.0 * a2 + 4.0 * sin(r2 * 24.0 - uTime)), 20.0 * uLine);",
+"    float rings = pow(0.5 + 0.5 * sin(r2 * 88.0 / sz - uTime * 1.5), 20.0 * uLine);",
+"    float rim = exp(-pow((r2 - 0.40 * sz) / (0.006 / uLine), 2.0)) * halfMask;",
+"    float base = exp(-pow((q.y) / (0.005 / uLine), 2.0)) * (1.0 - smoothstep(0.30 * sz, 0.45 * sz, abs(q.x)));",
+"    g = band * (spokes + rings) + rim + base * 0.8;",
+"    cx = 0.2 + r2;",
+"    wh = 0.55;",
+"  } else if (mode < 22.5) {",               /* 交差光線 X */
+"    float jag = 0.010 * sin(r * 26.0 - uTime * 3.0) * sz;",
+"    float d1 = abs(p.x - p.y) * 0.7071 + jag;",
+"    float d2 = abs(p.x + p.y) * 0.7071 - jag;",
+"    float core = exp(-pow(d1 / (0.0045 / uLine), 2.0)) + exp(-pow(d2 / (0.0045 / uLine), 2.0));",
+"    float halo = 0.38 * (exp(-pow(d1 / (0.017 / uLine), 2.0)) + exp(-pow(d2 / (0.017 / uLine), 2.0)));",
+"    float fade = exp(-r * 1.7 / sz);",
+"    g = (core + halo) * fade + 0.9 * exp(-pow(r / (0.05 * sz), 2.0));",
+"    cx = 0.25 + r * 1.4;",
+"    wh = clamp(core * fade / max(g, 0.001), 0.0, 1.0) * 0.8;",
+"  } else if (mode < 23.5) {",               /* 扇状放射 */
+"    float a2 = atan(p.x, p.y);",
+"    float mask = 1.0 - smoothstep(0.82, 1.18, abs(a2));",
+"    float rays = pow(0.5 + 0.5 * sin(a2 * 38.0 + 1.6 * sin(r * 10.0 - uTime * 1.5)), 13.0 * uLine);",
+"    float arcs = pow(0.5 + 0.5 * sin(r * 46.0 / sz - uTime * 1.8), 16.0 * uLine) * 0.5;",
+"    g = (rays + arcs) * mask * smoothstep(0.015, 0.10, r) * (1.0 - smoothstep(0.38 * sz, 0.78 * sz, r));",
+"    g += 0.8 * exp(-pow(r / (0.05 * sz), 2.0));",
+"    cx = 0.5 + a2 * 0.45;",
+"    wh = 0.32;",
+"  } else if (mode < 24.5) {",               /* 白い点線＋平行な糸 */
+"    float v = (p.x - p.y) * 0.7071;",
+"    float dd = (p.x + p.y) * 0.7071;",
+"    float dash = pow(0.5 + 0.5 * sin(v * 52.0 / sz - uTime * 3.2), 5.0);",
+"    float dots = exp(-pow(dd / (0.005 / uLine), 2.0)) * dash;",
+"    float t1 = exp(-pow((dd - 0.075 * sz - 0.012 * sin(v * 18.0 + uTime * 2.0)) / (0.0032 / uLine), 2.0));",
+"    float t2 = exp(-pow((dd + 0.075 * sz + 0.012 * sin(v * 15.0 - uTime * 1.7)) / (0.0032 / uLine), 2.0));",
+"    float t3 = 0.6 * exp(-pow((dd - 0.16 * sz) / (0.0028 / uLine), 2.0));",
+"    g = dots + 0.8 * (t1 + t2) + t3;",
+"    cx = 0.15 + 0.3 * abs(dd);",
+"    wh = clamp(dots / max(g, 0.001), 0.0, 1.0) * 0.95;",
+"  } else {",
+"    g = 0.0;",
+"  }",
+"  return vec3(g, cx, wh);",
+"}",
+"void main(){",
+"  float aspect = uRes.x / uRes.y;",
+"  vec2 center = uDrift * 0.11 * vec2(sin(uTime * 0.23), cos(uTime * 0.187));",
+"  vec2 p = vec2((vUv.x - 0.5) * aspect, vUv.y - 0.5) - center;",
+"  /* 前フレーム参照: 数式ワープ → 回転 → ズーム */",
+"  vec2 q = warpP(p, uWarpA);",
+"  if (uWarpMix > 0.001) q = mix(q, warpP(p, uWarpB), uWarpMix);",
+"  q = rot2(-uRot * uFrame) * q / pow(uZoom, uFrame);",
+"  vec2 sampleUv = vec2((q.x + center.x) / aspect, q.y + center.y) + 0.5;",
+"  vec3 col = texture2D(uPrev, sampleUv).rgb;",
+"  col *= pow(uDecay, uFrame);",
+"  col = hueRotate(col, uHueCycle * uFrame);",
+"  float luma = dot(col, vec3(0.299, 0.587, 0.114));",
+"  col = mix(vec3(luma), col, 1.0 + 0.018 * uFrame);",
+"  col = max(col - (0.0016 + hash(vUv * uRes + fract(uTime)) * 0.0022) * uFrame, 0.0);",
+"  /* 発生源を注ぐ (減衰と釣り合う量) */",
+"  vec3 sg = sourceGlow(p, uSrcA);",
+"  if (uSrcMix > 0.001) { vec3 sg2 = sourceGlow(p, uSrcB); sg = mix(sg, sg2, uSrcMix); }",
+"  float inject = uSrcPower * (1.0 - uDecay) * 5.4 * (0.75 + uAudio * 1.1) * uFrame;",
+"  vec3 srcCol = mix(palette(sg.y), vec3(1.0), clamp(sg.z * uWhite, 0.0, 1.0));",
+"  col += srcCol * sg.x * inject;",
+"  /* 中心に薄い星雲の芯を置き、黒い空洞にならないように */",
+"  col += palette(0.35 + uTime * 0.02) * exp(-pow(length(p) / 0.085, 2.0))",
+"         * (1.0 - uDecay) * 0.26 * uSrcPower * uFrame;",
+"  /* 指の光の種 */",
+"  if (uTouch.z > 0.001) {",
+"    float d = length(p - uTouch.xy);",
+"    col += palette(0.7 + uTime * 0.05) * exp(-pow(d / 0.055, 2.0)) * uTouch.z * 0.16 * uFrame;",
+"  }",
+"  /* タップの波紋 */",
+"  if (uBurst.z < 2.5) {",
+"    float d = length(p - uBurst.xy);",
+"    float ringR = uBurst.z * 0.55;",
+"    col += palette(1.1) * exp(-pow((d - ringR) / 0.02, 2.0)) * exp(-uBurst.z * 1.6) * 0.22 * uFrame;",
+"  }",
+"  gl_FragColor = vec4(clamp(col, 0.0, 4.0), 1.0);",
+"}"
+].join("\n");
+
+var FRAG_DISPLAY = [
+"precision highp float;",
+"varying vec2 vUv;",
+"uniform sampler2D uTex;",
+"uniform vec2 uRes;",
+"void main(){",
+"  vec3 col = texture2D(uTex, vUv).rgb;",
+"  vec2 px = 3.5 / uRes;",
+"  vec3 bloom = vec3(0.0);",
+"  bloom += texture2D(uTex, vUv + vec2( px.x, 0.0)).rgb;",
+"  bloom += texture2D(uTex, vUv + vec2(-px.x, 0.0)).rgb;",
+"  bloom += texture2D(uTex, vUv + vec2(0.0,  px.y)).rgb;",
+"  bloom += texture2D(uTex, vUv + vec2(0.0, -px.y)).rgb;",
+"  vec3 blur = bloom * 0.25;",
+"  col += blur * 0.10 + (col - blur) * 0.68;",
+"  col = col / (col + 0.52) * 1.38;",          /* ソフトなトーンマップ */
+"  float vig = 1.0 - 0.32 * pow(length(vUv - 0.5) * 1.35, 2.0);",
+"  gl_FragColor = vec4(clamp(col * vig, 0.0, 1.0), 1.0);",
+"}"
+].join("\n");
+
+function compile(type, src){
+  var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+function program(frag){
+  var p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, VERT));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, frag));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  var uni = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (var i = 0; i < n; i++){ var info = gl.getActiveUniform(p, i); uni[info.name] = gl.getUniformLocation(p, info.name); }
+  return { prog: p, uni: uni, aPos: gl.getAttribLocation(p, "aPos") };
+}
+var FRAG_COPY = [
+"precision highp float;",
+"varying vec2 vUv;",
+"uniform sampler2D uTex;",
+"void main(){ gl_FragColor = vec4(texture2D(uTex, vUv).rgb, 1.0); }"
+].join("\n");
+var progFeed, progDisp, progCopy, quad;
+function setupGLResources(){
+  progFeed = program(FRAG_FEEDBACK);
+  progDisp = program(FRAG_DISPLAY);
+  progCopy = program(FRAG_COPY);
+  quad = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+}
+setupGLResources();
+
+/* GPU側の都合で描画が止まる（コンテキストロスト）ことがある。
+   preventDefault して復旧を待ち、戻ったら全リソースを作り直して描き直す。
+   これがないと画面が固まったまま二度と動かない。 */
+var contextLost = false;
+canvas.addEventListener("webglcontextlost", function(e){
+  e.preventDefault();
+  contextLost = true;
+  $("status").textContent = "描画が止まったので復旧しています…";
+});
+canvas.addEventListener("webglcontextrestored", function(){
+  contextLost = false;
+  setupGLResources();
+  targets = [null, null];
+  resize(true);
+  toast("描画を復旧しました");
+  updateStatus();
+});
+
+function makeTarget(w, h){
+  var tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  var fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  return { tex: tex, fbo: fbo };
+}
+var targets = [null, null], curTarget = 0, W = 2, H = 2;
+
+var perfScale = 1; /* 重い端末では自動で解像度を落とす（標準モードのみ） */
+/* メモリ・コア数が少ない端末は最初から少し軽く始め、余裕があれば自動で戻す */
+if ((navigator.deviceMemory && navigator.deviceMemory <= 4) ||
+    (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4)) perfScale = 0.72;
+var RES_MODES = [
+  { name: "軽量",   hint: "約70万画素・滑らかさ優先",   budget: 700000,  softBudget: 200000,  dprCap: 1.6 },
+  { name: "標準",   hint: "約190万画素・重いと自動調整", budget: 1900000, softBudget: 320000,  dprCap: 2.6 },
+  { name: "高画質", hint: "約340万画素・壁紙保存向け", budget: 3400000, softBudget: 3400000, dprCap: 3.5 }
+];
+var resMode = 1; /* 標準 */
+var isSoftwareGL = false;
+try {
+  var dbg = gl.getExtension("WEBGL_debug_renderer_info");
+  var renderer = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : "";
+  isSoftwareGL = /swiftshader|software|llvmpipe/i.test(renderer);
+} catch (e) { /* 判定できなければ通常扱い */ }
+
+function resize(force){
+  var rect = canvas.getBoundingClientRect();
+  var cssW = Math.max(2, rect.width || window.innerWidth);
+  var cssH = Math.max(2, rect.height || window.innerHeight);
+  var mode = RES_MODES[resMode];
+  /* 画素数に上限を設けてスマホでも滑らかに。ソフトウェア描画ではさらに軽く */
+  var budget = (isSoftwareGL ? mode.softBudget : mode.budget) * perfScale;
+  var scale = Math.min(window.devicePixelRatio || 1, mode.dprCap, Math.sqrt(budget / (cssW * cssH)));
+  scale = Math.max(scale, 0.5);
+  var w = Math.max(2, Math.round(cssW * scale)), h = Math.max(2, Math.round(cssH * scale));
+  if (w === W && h === H && targets[0]) { updateResInfo(); return; }
+  /* URLバーの出入り程度の小さな変化では作り直さない（再確保のたびに一瞬固まるため） */
+  if (!force && targets[0] && Math.abs(w - W) < W * 0.10 && Math.abs(h - H) < H * 0.10) {
+    updateResInfo(); return;
+  }
+  var oldTargets = targets[0] ? targets : null;
+  var oldTex = oldTargets ? oldTargets[curTarget].tex : null;
+  W = w; H = h; canvas.width = w; canvas.height = h;
+  targets = [makeTarget(w, h), makeTarget(w, h)];
+  curTarget = 0;
+  if (oldTex) {
+    /* 解像度変更・画面回転・URLバーの出入りで絵が消えないよう、前の絵を引き継ぐ */
+    gl.bindFramebuffer(gl.FRAMEBUFFER, targets[0].fbo);
+    gl.viewport(0, 0, W, H);
+    gl.useProgram(progCopy.prog);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, oldTex);
+    gl.uniform1i(progCopy.uni.uTex, 0);
+    drawQuad(progCopy);
+    oldTargets.forEach(function(t){ gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fbo); });
+    display();
+  } else {
+    preroll(isSoftwareGL ? 24 : 54);
+  }
+  updateResInfo();
+  updateStatus();
+}
+function updateResInfo(){
+  var el = $("resInfo");
+  if (!el) return;
+  el.textContent = "いまの描画・保存解像度は " + W + "×" + H + " です（" +
+    RES_MODES[resMode].name + "）。PNGと動画もこの解像度で保存されます。";
+}
+var resizeTimer = 0;
+window.addEventListener("resize", function(){ clearTimeout(resizeTimer); resizeTimer = setTimeout(resize, 180); });
+
+function drawQuad(pr){
+  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.enableVertexAttribArray(pr.aPos);
+  gl.vertexAttribPointer(pr.aPos, 2, gl.FLOAT, false, 0, 0);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+function step(frameScale){
+  var src = targets[curTarget], dst = targets[1 - curTarget];
+  gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
+  gl.viewport(0, 0, W, H);
+  gl.useProgram(progFeed.prog);
+  var u = progFeed.uni;
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src.tex);
+  gl.uniform1i(u.uPrev, 0);
+  gl.uniform2f(u.uRes, W, H);
+  gl.uniform1f(u.uTime, simTime);
+  gl.uniform1f(u.uFrame, frameScale);
+  gl.uniform1f(u.uZoom, cur.zoom);
+  gl.uniform1f(u.uRot, cur.rot);
+  gl.uniform1f(u.uWarp, cur.warp);
+  gl.uniform1f(u.uDecay, cur.decay);
+  gl.uniform1f(u.uHue, cur.hue);
+  gl.uniform1f(u.uSpread, cur.spread);
+  gl.uniform1f(u.uHueCycle, cur.hueCycle);
+  gl.uniform1f(u.uSym, cur.sym);
+  gl.uniform1f(u.uSrcSize, cur.srcSize);
+  gl.uniform1f(u.uSrcPower, cur.srcPower);
+  gl.uniform1f(u.uSat, cur.sat);
+  gl.uniform1f(u.uDrift, cur.drift);
+  gl.uniform1f(u.uAudio, audio.level);
+  gl.uniform1f(u.uBass, audio.bass);
+  gl.uniform1f(u.uLine, cur.line);
+  gl.uniform1f(u.uWhite, cur.white);
+  gl.uniform1f(u.uWarpA, warpA); gl.uniform1f(u.uWarpB, warpB); gl.uniform1f(u.uWarpMix, warpMix);
+  gl.uniform1f(u.uSrcA, srcA); gl.uniform1f(u.uSrcB, srcB); gl.uniform1f(u.uSrcMix, srcMix);
+  gl.uniform4f(u.uTouch, touch.x, touch.y, touch.strength, 0);
+  gl.uniform3f(u.uBurst, burst.x, burst.y, burst.age);
+  drawQuad(progFeed);
+  curTarget = 1 - curTarget;
+}
+function display(){
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, W, H);
+  gl.useProgram(progDisp.prog);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, targets[curTarget].tex);
+  gl.uniform1i(progDisp.uni.uTex, 0);
+  gl.uniform2f(progDisp.uni.uRes, W, H);
+  drawQuad(progDisp);
+}
+/* 最初から豊かな画面になるよう先回し描画。
+   まとめて回すと高解像度では数百ms〜数秒固まるので、数フレームに分けて回す。 */
+var prerollRemaining = 0;
+function preroll(frames){ prerollRemaining += frames; }
+function runPrerollChunk(){
+  var n = Math.min(prerollRemaining, isSoftwareGL ? 10 : 4);
+  for (var i = 0; i < n; i++){ simTime += 1.5 / 60 * cur.speed; step(1.5); }
+  prerollRemaining -= n;
+}
+function clearCanvas(){
+  targets.forEach(function(t){ if (t){ gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fbo); } });
+  targets = [makeTarget(W, H), makeTarget(W, H)]; curTarget = 0; preroll(isSoftwareGL ? 24 : 54);
+}
+
+/* ---------- 遷移・適用 ---------- */
+function setWarp(mode){
+  if (mode === warpB) return;
+  if (warpMix >= 1) { warpA = warpB; warpMix = 0; }
+  /* 遷移中は A を保ったまま行き先だけ差し替え、絵が跳ねないようにする */
+  warpB = mode;
+  refreshChips();
+}
+function setSource(mode){
+  if (mode === srcB) return;
+  if (srcMix >= 1) { srcA = srcB; srcMix = 0; }
+  srcB = mode;
+  refreshChips();
+}
+function applyParams(p, rate){
+  Object.keys(p).forEach(function(k){ if (k in tgt) tgt[k] = p[k]; });
+  lerpRate = rate;
+  syncSliders();
+}
+function applyPreset(preset, rate){
+  label = preset.name;
+  setWarp(preset.warp); setSource(preset.src);
+  applyParams(Object.assign({}, DEFAULTS, preset.p), rate || 2.5);
+  refreshChips(); updateStatus();
+}
+function randomParams(){
+  var pal = pick(PALETTES);
+  return {
+    zoom: rand(0.9995, 1.0135),
+    rot: rand(-0.008, 0.008),
+    warp: rand(0.35, 1.15),
+    decay: rand(0.972, 0.995),
+    hue: Math.random() < 0.6 ? pal.hue + rand(-25, 25) : rand(0, 360),
+    spread: Math.random() < 0.6 ? pal.spread : rand(40, 320),
+    hueCycle: rand(-0.05, 0.38),
+    sym: pick([3, 4, 5, 6, 6, 7, 8, 10, 12]),
+    speed: rand(0.6, 1.35),
+    srcSize: rand(0.8, 1.25),
+    srcPower: rand(0.8, 1.2),
+    line: rand(0.95, 1.6),
+    white: rand(0.6, 1.25),
+    drift: rand(0.05, 0.7),
+    sat: rand(0.65, 0.98)
+  };
+}
+function goRandom(rate, quiet){
+  if (Math.random() < 0.35) { applyPreset(pick(PRESETS), rate); }
+  else {
+    label = "ランダム";
+    setWarp(Math.floor(Math.random() * WARPS.length));
+    setSource(Math.floor(Math.random() * (SOURCES.length - 1))); /* 「なし」は除外 */
+    applyParams(randomParams(), rate);
+    refreshChips();
+  }
+  if (!quiet) toast(label + " ｜ " + WARPS[warpB].name + " × " + SOURCES[srcB].name);
+  updateStatus();
+}
+
+/* ---------- UI 構築 ---------- */
+var warpChipEls = [], srcChipEls = [], palChipEls = [], resChipEls = [];
+function buildChips(boxId, items, store, onTap){
+  var box = $(boxId);
+  items.forEach(function(item, i){
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "chip";
+    b.innerHTML = "";
+    b.appendChild(document.createTextNode(item.name));
+    if (item.formula){ var s = document.createElement("small"); s.textContent = item.formula; b.appendChild(s); }
+    b.addEventListener("click", function(){ onTap(i); });
+    box.appendChild(b); store.push(b);
+  });
+}
+buildChips("resChips", RES_MODES.map(function(m){ return { name: m.name, formula: m.hint }; }), resChipEls, function(i){
+  resMode = i; perfScale = 1;
+  perfWindowFrames = 0; perfWindowStart = performance.now(); perfCooldownUntil = 0;
+  resize(true); refreshChips();
+  toast("解像度: " + RES_MODES[i].name + "（" + W + "×" + H + "）");
+});
+buildChips("warpChips", WARPS, warpChipEls, function(i){
+  setWarp(i); label = "カスタム"; updateStatus();
+  toast("ワープ数式: " + WARPS[i].name + "（" + WARPS[i].formula + "）");
+});
+buildChips("srcChips", SOURCES, srcChipEls, function(i){
+  setSource(i); label = "カスタム"; updateStatus();
+  toast("発生源: " + SOURCES[i].name);
+});
+buildChips("palChips", PALETTES, palChipEls, function(i){
+  var p = PALETTES[i];
+  applyParams({ hue: p.hue, spread: p.spread, sat: p.sat }, 2.5);
+  label = "カスタム"; refreshChips(); updateStatus();
+});
+
+var presetGrid = $("presetGrid");
+PRESET_GROUPS.forEach(function(group){
+  var head = document.createElement("div");
+  head.className = "preset-group";
+  head.appendChild(document.createTextNode(group[1]));
+  var sub = document.createElement("small"); sub.textContent = group[2];
+  head.appendChild(sub);
+  presetGrid.appendChild(head);
+  var grid = document.createElement("div");
+  grid.className = "presets";
+  PRESETS.filter(function(preset){ return preset.cat === group[0]; }).forEach(function(preset){
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "preset";
+    var bold = document.createElement("b"); bold.textContent = preset.name;
+    var small = document.createElement("small"); small.textContent = preset.hint;
+    b.appendChild(bold); b.appendChild(small);
+    b.addEventListener("click", function(){ applyPreset(preset, 2.5); toast(preset.name); });
+    grid.appendChild(b);
+  });
+  presetGrid.appendChild(grid);
+});
+
+var sliderEls = {};
+(function buildSliders(){
+  var box = $("sliderBox");
+  PARAMS.forEach(function(def){
+    var key = def[0];
+    var wrap = document.createElement("div"); wrap.className = "slider";
+    var lab = document.createElement("label"); lab.textContent = def[1]; lab.htmlFor = "sl-" + key;
+    var input = document.createElement("input");
+    input.type = "range"; input.id = "sl-" + key;
+    input.min = def[2]; input.max = def[3]; input.step = def[4]; input.value = tgt[key];
+    var out = document.createElement("output");
+    input.addEventListener("input", function(){
+      var v = parseFloat(input.value);
+      cur[key] = v; tgt[key] = v; out.textContent = def[5](v);
+      label = "カスタム"; updateStatus();
+    });
+    wrap.appendChild(lab); wrap.appendChild(input); wrap.appendChild(out);
+    box.appendChild(wrap);
+    sliderEls[key] = { input: input, out: out, fmt: def[5] };
+  });
+})();
+function syncSliders(){
+  PARAMS.forEach(function(def){
+    var s = sliderEls[def[0]];
+    s.input.value = tgt[def[0]];
+    s.out.textContent = def[5](tgt[def[0]]);
+  });
+}
+function refreshChips(){
+  resChipEls.forEach(function(el, i){ el.classList.toggle("on", i === resMode); });
+  warpChipEls.forEach(function(el, i){ el.classList.toggle("on", i === warpB); });
+  srcChipEls.forEach(function(el, i){ el.classList.toggle("on", i === srcB); });
+  palChipEls.forEach(function(el, i){
+    var p = PALETTES[i];
+    el.classList.toggle("on", Math.abs(((tgt.hue - p.hue + 540) % 360) - 180) < 1 && tgt.spread === p.spread);
+  });
+}
+
+/* ---------- ステータス ---------- */
+var fpsShown = 0, recStartedAt = 0, recording = false;
+function updateStatus(){
+  var narrow = window.innerWidth < 560;
+  var parts = narrow
+    ? [label, WARPS[warpB].name, SOURCES[srcB].name]
+    : [label, WARPS[warpB].name + " " + WARPS[warpB].formula, SOURCES[srcB].name];
+  if (auto) parts.push("自動ON");
+  if (audio.on) parts.push("マイクON");
+  if (paused) parts.push("一時停止中");
+  parts.push(W + "×" + H);
+  if (fpsShown) parts.push(fpsShown + "fps");
+  var html = parts.map(function(s){
+    return '<span style="white-space:nowrap">' +
+      s.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</span>";
+  }).join(" ｜ ");
+  if (recording){
+    var sec = Math.floor((performance.now() - recStartedAt) / 1000);
+    html = '<span class="rec">● 録画中 ' + sec + '秒</span> ｜ ' + html;
+  }
+  $("status").innerHTML = html;
+}
+
+/* ---------- パネル開閉 ---------- */
+var panel = $("panel");
+function openPanel(sectionId){
+  panel.classList.add("open");
+  if (sectionId){
+    var el = $(sectionId);
+    setTimeout(function(){ panel.scrollTop = Math.max(0, el.offsetTop - 14); }, 30);
+  }
+}
+$("btnPresets").addEventListener("click", function(){
+  panel.classList.contains("open") ? panel.classList.remove("open") : openPanel("secPreset");
+});
+$("btnAdjust").addEventListener("click", function(){
+  panel.classList.contains("open") ? panel.classList.remove("open") : openPanel("secWarp");
+});
+$("panelClose").addEventListener("click", function(){ panel.classList.remove("open"); });
+$("btnClear").addEventListener("click", function(){ clearCanvas(); toast("描き直しました"); });
+
+/* ---------- 主役ボタン ---------- */
+$("btnRandom").addEventListener("click", function(){
+  goRandom(2.5);
+  if (auto) nextAutoAt = performance.now() + rand(13000, 20000);
+});
+$("btnAuto").addEventListener("click", function(){
+  auto = !auto;
+  this.classList.toggle("on", auto);
+  if (auto){ nextAutoAt = performance.now() + rand(9000, 14000); toast("自動モード: 数式とパラメーターが遷移し続けます"); }
+  else toast("自動モードを止めました");
+  updateStatus();
+});
+$("btnPause").addEventListener("click", function(){
+  paused = !paused;
+  this.textContent = paused ? "再生" : "一時停止";
+  this.classList.toggle("on", paused);
+  updateStatus();
+});
+$("btnFull").addEventListener("click", function(){
+  if (document.fullscreenElement) document.exitFullscreen();
+  else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+  else toast("この環境では全画面にできません");
+});
+
+function stamp(){
+  var d = new Date(), p = function(n){ return String(n).padStart(2, "0"); };
+  return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+}
+function download(blob, name){
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+}
+$("btnPng").addEventListener("click", function(){
+  display();
+  canvas.toBlob(function(blob){
+    if (blob){ download(blob, "geiss-wallpaper-" + stamp() + ".png"); toast("PNGを保存しました（" + W + "×" + H + "）。写真アプリから壁紙に設定できます"); }
+    else toast("PNG保存に失敗しました");
+  }, "image/png");
+});
+
+/* ---------- 動画録画 (WebM) ---------- */
+var recorder = null, recChunks = [], recTimer = 0;
+$("btnRec").addEventListener("click", function(){
+  if (recording){ stopRec(); return; }
+  if (!canvas.captureStream || typeof MediaRecorder === "undefined"){
+    toast("このブラウザでは動画録画が使えません"); return;
+  }
+  var mime = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"]
+    .filter(function(m){ return MediaRecorder.isTypeSupported(m); })[0];
+  try {
+    recorder = new MediaRecorder(canvas.captureStream(30),
+      mime ? { mimeType: mime, videoBitsPerSecond: 8000000 } : undefined);
+  } catch (e) { toast("録画を開始できませんでした"); return; }
+  recChunks = [];
+  recorder.ondataavailable = function(e){ if (e.data && e.data.size) recChunks.push(e.data); };
+  recorder.onstop = function(){
+    var type = recorder.mimeType || "video/webm";
+    var ext = type.indexOf("mp4") >= 0 ? "mp4" : "webm";
+    download(new Blob(recChunks, { type: type }), "geiss-wallpaper-" + stamp() + "." + ext);
+    toast("動画を保存しました（" + W + "×" + H + "）。壁紙アプリ等で設定してください");
+  };
+  recorder.start(250);
+  recording = true; recStartedAt = performance.now();
+  this.classList.add("recording");
+  this.innerHTML = "録画停止<small>タップで保存</small>";
+  recTimer = setTimeout(stopRec, 60000);
+  toast("録画中… もう一度押すと保存します（最大60秒）");
+  updateStatus();
+});
+function stopRec(){
+  if (!recording) return;
+  recording = false; clearTimeout(recTimer);
+  var btn = $("btnRec");
+  btn.classList.remove("recording");
+  btn.innerHTML = "動画録画<small>WebM・最大60秒</small>";
+  if (recorder && recorder.state !== "inactive") recorder.stop();
+  updateStatus();
+}
+
+/* ---------- マイク反応 ---------- */
+$("btnMic").addEventListener("click", function(){
+  var btn = this;
+  if (audio.on){
+    audio.on = false; audio.level = 0; audio.bass = 0;
+    if (audio.stream) audio.stream.getTracks().forEach(function(t){ t.stop(); });
+    if (audio.ctx) audio.ctx.close();
+    btn.classList.remove("on"); btn.textContent = "マイク";
+    toast("マイクを止めました"); updateStatus();
+    return;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    toast("この環境ではマイクが使えません"); return;
+  }
+  navigator.mediaDevices.getUserMedia({ audio: true }).then(function(stream){
+    audio.stream = stream;
+    audio.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    var srcNode = audio.ctx.createMediaStreamSource(stream);
+    audio.analyser = audio.ctx.createAnalyser();
+    audio.analyser.fftSize = 512;
+    audio.data = new Uint8Array(audio.analyser.frequencyBinCount);
+    srcNode.connect(audio.analyser);
+    audio.on = true;
+    btn.classList.add("on"); btn.textContent = "マイクON";
+    toast("マイク反応ON: 音に合わせて光が脈打ちます");
+    updateStatus();
+  }).catch(function(){
+    toast("マイクの許可が得られませんでした");
+  });
+});
+function pollAudio(){
+  if (!audio.on || !audio.analyser){ audio.level *= 0.9; audio.bass *= 0.9; return; }
+  audio.analyser.getByteFrequencyData(audio.data);
+  var sum = 0, bassSum = 0, n = audio.data.length;
+  for (var i = 0; i < n; i++) sum += audio.data[i];
+  for (var j = 1; j < 12; j++) bassSum += audio.data[j];
+  var level = Math.min(1, (sum / n) / 90);
+  var bass = Math.min(1, (bassSum / 11) / 170);
+  audio.level += (level - audio.level) * 0.35;
+  audio.bass += (bass - audio.bass) * 0.4;
+}
+
+/* ---------- タッチ: 光の種と波紋 ---------- */
+function pointerToP(e){
+  var aspect = W / H;
+  return {
+    x: (e.clientX / window.innerWidth - 0.5) * aspect,
+    y: 0.5 - e.clientY / window.innerHeight
+  };
+}
+var downAt = 0, downPos = null;
+canvas.addEventListener("pointerdown", function(e){
+  var p = pointerToP(e);
+  touch.x = p.x; touch.y = p.y; touch.down = true; touch.strength = 1;
+  downAt = performance.now(); downPos = { x: e.clientX, y: e.clientY };
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener("pointermove", function(e){
+  if (!touch.down) return;
+  var p = pointerToP(e);
+  touch.x = p.x; touch.y = p.y; touch.strength = 1;
+});
+function pointerEnd(e){
+  if (!touch.down) return;
+  touch.down = false;
+  var moved = downPos ? Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) : 99;
+  if (performance.now() - downAt < 260 && moved < 14){
+    var p = pointerToP(e);
+    burst.x = p.x; burst.y = p.y; burst.age = 0;
+  }
+}
+canvas.addEventListener("pointerup", pointerEnd);
+canvas.addEventListener("pointercancel", pointerEnd);
+
+/* ---------- キーボード (デスクトップ) ---------- */
+window.addEventListener("keydown", function(e){
+  if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+  var k = e.key.toLowerCase();
+  if (k === " "){ e.preventDefault(); $("btnPause").click(); }
+  else if (k === "r") $("btnRandom").click();
+  else if (k === "a") $("btnAuto").click();
+  else if (k === "s") $("btnPng").click();
+});
+
+/* ---------- メインループ ---------- */
+var lastT = performance.now(), fpsCount = 0, fpsAt = performance.now();
+var perfWindowStart = performance.now(), perfWindowFrames = 0;
+var perfCooldownUntil = 0, perfGoodWindows = 0;
+document.addEventListener("visibilitychange", function(){
+  /* 画面を離れている間は rAF が止まる。戻ったときに
+     「重い」と誤判定して解像度を落とさないよう計測を仕切り直す。 */
+  lastT = performance.now(); fpsAt = performance.now(); fpsCount = 0;
+  perfWindowStart = performance.now(); perfWindowFrames = 0;
+});
+function animate(now){
+  requestAnimationFrame(animate);
+  var dt = Math.min((now - lastT) / 1000, 0.08);
+  lastT = now;
+  if (contextLost) return;
+  fpsCount++;
+  if (now - fpsAt >= 1000){
+    fpsShown = Math.round(fpsCount * 1000 / (now - fpsAt));
+    fpsCount = 0; fpsAt = now;
+    updateStatus();
+  }
+  if (prerollRemaining > 0){
+    runPrerollChunk();
+    if (paused){ display(); return; }
+  }
+  if (paused) return;
+
+  /* 止まらないための自動調整（標準モードのみ。軽量・高画質を自分で選んだときは変えない）。
+     約1.2秒ごとに実fpsを測り、重ければすぐ解像度を落とし、余裕が続けば少しずつ戻す。
+     以前は300フレーム待っていたため、低fpsでは1分近く固まったままだった。絵は引き継がれる。 */
+  if (prerollRemaining > 0){
+    perfWindowStart = now; perfWindowFrames = 0;
+  } else {
+    perfWindowFrames++;
+    var perfElapsed = now - perfWindowStart;
+    if (perfElapsed >= 1200){
+      var avgFps = perfWindowFrames * 1000 / perfElapsed;
+      perfWindowStart = now; perfWindowFrames = 0;
+      if (perfElapsed < 3000 && !recording && resMode === 1 && !isSoftwareGL && now > perfCooldownUntil){
+        if (avgFps < 27 && perfScale > 0.34){
+          var factor = Math.max(0.55, Math.min(0.88, Math.sqrt(avgFps / 42)));
+          perfScale = Math.max(0.34, perfScale * factor);
+          perfCooldownUntil = now + 2500; perfGoodWindows = 0;
+          resize(true);
+          toast("止まらないよう解像度を " + W + "×" + H + " に調整しました");
+        } else if (avgFps > 55 && perfScale < 1){
+          perfGoodWindows++;
+          if (perfGoodWindows >= 4){
+            perfScale = Math.min(1, perfScale * 1.18);
+            perfGoodWindows = 0; perfCooldownUntil = now + 4000;
+            resize(true);
+          }
+        } else {
+          perfGoodWindows = 0;
+        }
+      }
+    }
+  }
+
+  /* 自動遷移 */
+  if (auto && now >= nextAutoAt){
+    goRandom(0.32, true);
+    nextAutoAt = now + rand(13000, 21000);
+  }
+  /* パラメーターを目標へ滑らかに */
+  var k = 1 - Math.exp(-dt * lerpRate);
+  PARAMS.forEach(function(def){
+    var key = def[0];
+    if (key === "hue"){
+      var diff = ((tgt.hue - cur.hue + 540) % 360) - 180;
+      cur.hue = (cur.hue + diff * k + 360) % 360;
+    } else {
+      cur[key] += (tgt[key] - cur[key]) * k;
+    }
+  });
+  /* 数式・発生源クロスフェード */
+  /* クロスフェード中は数式・発生源を2回計算するので、長引かせない */
+  if (warpMix < 1) warpMix = Math.min(1, warpMix + dt / 1.4);
+  if (srcMix < 1) srcMix = Math.min(1, srcMix + dt / 1.4);
+
+  pollAudio();
+  if (!touch.down) touch.strength = Math.max(0, touch.strength - dt * 1.6);
+  burst.age += dt;
+
+  simTime += dt * cur.speed;
+  step(Math.min(dt * 60, 3.0) * (0.35 + cur.speed * 0.65));
+  display();
+  if (recording && Math.floor(now / 500) !== Math.floor((now - dt * 1000) / 500)) updateStatus();
+}
+
+/* ---------- 初期化 ---------- */
+applyPreset(PRESETS[2], 100);
+Object.assign(cur, tgt);
+warpA = warpB = PRESETS[2].warp; warpMix = 1;
+srcA = srcB = PRESETS[2].src; srcMix = 1;
+refreshChips(); syncSliders();
+resize();
+updateStatus();
+requestAnimationFrame(animate);
+setTimeout(function(){ toast("画面をなぞると光の種、ランダムで数式が変わります"); }, 700);
+</script>
+</body>
+</html>
