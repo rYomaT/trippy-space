@@ -19,12 +19,14 @@
   /* 上部の極小1行ステータス */
   #status {
     position: fixed; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 50%; transform: translateX(-50%);
-    max-width: 96vw; white-space: normal; line-height: 1.45;
-    font-size: 11px; letter-spacing: .04em; color: rgba(235,240,255,.88);
+    max-width: 96vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.45;
+    font-size: 11px; letter-spacing: .04em; color: rgba(235,240,255,.92);
     background: rgba(5,8,20,.58); border: 1px solid rgba(160,180,255,.18);
     padding: 4px 12px; border-radius: 999px;
     pointer-events: none; z-index: 5; text-align: center;
+    opacity: .48; transition: opacity .6s ease, transform .35s ease;
   }
+  #status.awake { opacity: 1; }
   #status .rec { color: #ff7a7a; font-weight: 700; }
   #toast {
     position: fixed; top: calc(env(safe-area-inset-top, 0px) + 42px); left: 50%; transform: translateX(-50%);
@@ -41,7 +43,35 @@
     background: linear-gradient(to top, rgba(2,3,10,.92), rgba(2,3,10,.68) 70%, transparent);
   }
   .row-main { display: flex; gap: 8px; align-items: stretch; max-width: 860px; margin: 0 auto; }
+  .row-mode { display: flex; gap: 6px; align-items: stretch; max-width: 860px; margin: 7px auto 0; }
   .row-sub { display: flex; gap: 6px; max-width: 860px; margin: 7px auto 0; }
+  #bar, #status { transition: opacity .35s ease, transform .35s ease; }
+  body.ui-hidden #bar { opacity: 0; transform: translateY(16px); pointer-events: none; }
+  body.ui-hidden #status { opacity: 0; transform: translate(-50%, -10px); }
+  #showUi {
+    position: fixed; right: 12px; z-index: 8; display: none;
+    bottom: calc(12px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    width: 46px; height: 46px; min-height: 46px; border-radius: 999px; font-size: 17px;
+    background: rgba(10,14,34,.55); border-color: rgba(160,180,255,.35); color: rgba(235,240,255,.85);
+  }
+  body.ui-hidden #showUi { display: block; }
+  /* シンプル / 効果付き セグメント */
+  .segmented {
+    flex: 1.85; display: flex; gap: 3px; padding: 3px; border-radius: 15px;
+    background: rgba(10,14,34,.72); border: 1px solid rgba(150,175,255,.30);
+  }
+  .segmented button {
+    flex: 1; min-height: 42px; border: none; border-radius: 12px; background: transparent;
+    font-size: 13.5px; font-weight: 700; color: rgba(210,220,255,.72); white-space: nowrap; padding: 4px 2px;
+  }
+  .segmented button small { display: block; font-size: 9px; font-weight: 400; opacity: .8; white-space: nowrap; }
+  .segmented button.on { color: #fff; }
+  #btnModeSimple.on { background: linear-gradient(120deg, #475569, #64748b); box-shadow: inset 0 0 0 1px rgba(255,255,255,.28); }
+  #btnModeEffect.on {
+    background: linear-gradient(120deg, #1e3a8a, #6d28d9 55%, #be185d);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.35), 0 2px 16px rgba(109,40,217,.55);
+  }
+  .row-mode > button { flex: 1; font-size: 13px; font-weight: 700; border-radius: 14px; min-height: 48px; white-space: nowrap; padding: 4px 2px; }
   button {
     font: inherit; color: #eef2ff; background: rgba(28,36,70,.66);
     border: 1px solid rgba(150,175,255,.30); border-radius: 14px;
@@ -57,13 +87,18 @@
   .btn-big { flex: 1; min-height: 54px; font-size: 14.5px; font-weight: 700; border-radius: 17px; white-space: nowrap; padding: 6px 4px; }
   .btn-big small { display: block; font-size: 9.5px; font-weight: 400; opacity: .75; letter-spacing: .02em; white-space: nowrap; }
   #btnRec.recording { background: rgba(190,30,45,.85); border-color: #ffb3b3; }
-  .row-sub button { flex: 1; font-size: 12px; padding: 5px 2px; border-radius: 11px; background: rgba(18,24,50,.55); white-space: nowrap; }
+  .row-sub button { flex: 1; font-size: 12.5px; min-height: 40px; padding: 5px 2px; border-radius: 11px; background: rgba(18,24,50,.55); white-space: nowrap; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    #bar, #status, #toast { transition: none; }
+    #panel.open { animation: none; }
+  }
 
   /* 調整パネル */
   #panel {
     position: fixed; left: 8px; right: 8px; z-index: 7;
-    bottom: calc(118px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
-    max-height: 56dvh; overflow-y: auto; overscroll-behavior: contain;
+    bottom: calc(var(--barH, 168px) + 8px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    max-height: min(62dvh, calc(100dvh - var(--barH, 168px) - 64px)); overflow-y: auto; overscroll-behavior: contain;
     background: rgba(7,10,26,.94); border: 1px solid rgba(150,175,255,.28);
     border-radius: 20px; padding: 14px 14px 18px;
     display: none;
@@ -72,10 +107,17 @@
   #panel.open { display: block; animation: panelIn .25s ease-out; }
   @keyframes panelIn { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
   #panel h2 { font-size: 13px; margin: 16px 0 8px; letter-spacing: .14em; color: #b9c8ff; font-weight: 700; }
-  #panel h2:first-child { margin-top: 0; }
-  #panelClose { float: right; min-height: 36px; min-width: 44px; border-radius: 999px; font-size: 13px; }
+  #panelHead {
+    position: sticky; top: -14px; z-index: 2; margin: -14px -14px 4px; padding: 14px 14px 8px;
+    background: rgba(7,10,26,.97); border-bottom: 1px solid rgba(150,175,255,.16);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    touch-action: none; cursor: grab;
+  }
+  #panelHead .ttl { font-size: 15px; font-weight: 800; letter-spacing: .08em; }
+  #panelHead .grip { display: block; width: 42px; height: 4px; border-radius: 999px; background: rgba(170,190,255,.4); margin: 0 auto 7px; }
+  #panelClose { min-height: 40px; min-width: 64px; border-radius: 999px; font-size: 13px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chip { font-size: 12.5px; padding: 6px 11px; border-radius: 999px; min-height: 36px; text-align: left; }
+  .chip { font-size: 12.5px; padding: 6px 11px; border-radius: 999px; min-height: 40px; text-align: left; }
   .chip small { display: block; font-size: 10px; opacity: .68; font-weight: 400; }
   .chip.on { background: rgba(99,102,241,.9); border-color: #c7d2fe; color: #fff; }
   .preset-group { margin: 14px 0 7px; font-size: 12.5px; font-weight: 700; color: #dbe4ff; letter-spacing: .06em; }
@@ -84,13 +126,14 @@
   .presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 7px; }
   .preset { text-align: left; border-radius: 14px; padding: 9px 11px; min-height: 52px; }
   .preset b { font-size: 14px; display: block; }
+  .preset.on { background: rgba(99,102,241,.85); border-color: #c7d2fe; color: #fff; box-shadow: 0 2px 14px rgba(99,102,241,.45); }
   .preset small { font-size: 10.5px; opacity: .7; line-height: 1.35; display: block; margin-top: 2px; }
   .sliders { display: grid; grid-template-columns: 1fr; gap: 2px 22px; }
   @media (min-width: 680px) { .sliders { grid-template-columns: 1fr 1fr; } }
-  .slider { display: grid; grid-template-columns: 92px 1fr 52px; align-items: center; gap: 8px; min-height: 40px; }
+  .slider { display: grid; grid-template-columns: 92px 1fr 52px; align-items: center; gap: 8px; min-height: 44px; }
   .slider label { font-size: 12.5px; color: #cfdaff; }
   .slider output { font-size: 11.5px; text-align: right; font-variant-numeric: tabular-nums; color: #9fb4ff; }
-  input[type="range"] { width: 100%; height: 36px; accent-color: #818cf8; margin: 0; }
+  input[type="range"] { width: 100%; height: 40px; accent-color: #818cf8; margin: 0; }
   .help { font-size: 12px; line-height: 1.75; color: rgba(220,230,255,.82); }
   .help b { color: #fff; }
   #nogl { position: fixed; inset: 0; display: none; place-items: center; padding: 24px; text-align: center; font-size: 14px; line-height: 1.8; }
@@ -103,13 +146,28 @@
 <div id="nogl"><p>この端末では WebGL が使えないため、フィードバック描画を表示できませんでした。<br>別のブラウザで開いてみてください。</p></div>
 
 <section id="panel" aria-label="調整パネル">
-  <button id="panelClose" type="button">閉じる</button>
+  <div id="panelHead">
+    <div><span class="grip"></span><span class="ttl">調整</span></div>
+    <button id="panelClose" type="button">閉じる</button>
+  </div>
 
-  <h2 id="secRes">解像度（描画・PNG・動画の保存）</h2>
-  <div class="chips" id="resChips"></div>
-  <p class="help" id="resInfo"></p>
+  <h2 id="secMode">表示モード（シンプル / 効果付き）</h2>
+  <p class="help" style="margin:0 0 8px">
+    <b>シンプル</b>は星屑・ネビュラ・グローなしで、線と流れそのものをクリーンに。
+    <b>効果付き</b>は<b>再生中</b>に宇宙表現が効き、<b>一時停止すると効果がふわっと抑えられます</b>（PNG保存のときは効果付きのまま焼き込みます）。
+    切り替えは画面下のボタンからいつでもどうぞ。
+  </p>
+  <div class="chips" id="fxChips" aria-label="宇宙効果の内訳"></div>
+  <div class="sliders" style="margin-top:4px">
+    <div class="slider">
+      <label for="sl-cosmic">効果の強さ</label>
+      <input type="range" id="sl-cosmic" min="0.3" max="1.5" step="0.05" value="1">
+      <output id="out-cosmic">×1.00</output>
+    </div>
+  </div>
 
   <h2 id="secPreset">プリセット</h2>
+  <div class="chips" id="presetFilter" aria-label="プリセットの系統で絞り込み" style="margin-bottom:10px"></div>
   <div id="presetGrid"></div>
 
   <h2 id="secWarp">ワープ数式（前フレームの歪ませ方）</h2>
@@ -124,13 +182,18 @@
   <h2>パラメーター</h2>
   <div class="sliders" id="sliderBox"></div>
 
+  <h2 id="secRes">解像度（描画・PNG・動画の保存）</h2>
+  <div class="chips" id="resChips"></div>
+  <p class="help" id="resInfo"></p>
+
   <h2>壁紙への使い方</h2>
   <p class="help">
-    <b>PNG保存</b>で今の瞬間を画像に、<b>動画録画</b>で WebM 動画（最大60秒）に保存できます。保存される解像度は画面上部に表示されている描画解像度と同じです。壁紙用に細かく保存したいときは、上の<b>解像度</b>で「高画質」を選んでから保存してください（端末によっては動きが重くなります）。「標準」では、動きが重いと止まらないよう解像度を自動で少し下げ、余裕が戻れば上げ直します。画面上部の数字が今の解像度とfpsです。
+    <b>PNG保存</b>で今の瞬間を画像に、<b>動画録画</b>で WebM 動画（最大60秒）に保存できます。保存される解像度は上の<b>解像度</b>で決まります。壁紙用に細かく保存したいときは「高画質」を選んでから保存してください（端末によっては動きが重くなります）。「標準」では、動きが重いと止まらないよう解像度を自動で少し下げ、余裕が戻れば上げ直します。
     Android では、保存した画像は写真アプリから壁紙に設定できます。動画は機種の標準機能で壁紙にできる場合があり、
     できない場合は動画壁紙アプリでこのファイルを指定してください。このページから直接スマホの壁紙を設定することはできません。<br>
-    プリセットは<b>稲妻・波形ライン／渦・流線／放射・網目／単色・柱・同心円／曼荼羅・対称／流れ・色の夢</b>の系統ごとに整理し、Geiss公式スクリーンショットの暗背景に細い線、鮮やかな単色、光の柱・同心円・車輪・球体・斜め稲妻帯なども加えています（全56種）。線が太くぼんやりするときは、パラメーターの<b>線の細さ</b>を上げ、<b>白い芯の強さ</b>で稲妻や網目の白さを調整してください。画面を<b>なぞる</b>と光の種をまき、<b>タップ</b>で波紋が広がります。<b>自動</b>を入れると、数式とパラメーターがゆっくり遷移し続けて飽きません。
-    <b>マイク</b>を入れると周囲の音に反応します（初期はオフ）。
+    <b>シンプル / 効果付き</b>は画面下で切り替えられます。シンプルは線そのものを、効果付きは再生中に星屑・ネビュラ・グロー・流れ星を重ねます。一時停止すると効果は抑えられますが、PNG保存では効果付きの見た目のまま保存されます。効果の内訳と強さはこのパネルの一番上で調整できます。<br>
+    プリセットは<b>稲妻・波形ライン／渦・流線／放射・網目／単色・柱・同心円／曼荼羅・対称／流れ・色の夢</b>の系統ごとに整理し、Geiss公式スクリーンショットの系統も加えています（全56種）。系統ボタンで絞り込めます。線が太くぼんやりするときは、パラメーターの<b>線の細さ</b>を上げ、<b>白い芯の強さ</b>で稲妻や網目の白さを調整してください。画面を<b>なぞる</b>と光の種をまき、<b>タップ</b>で波紋、<b>ダブルタップ</b>で操作ボタンを隠して眺められます（右下のボタンで戻ります）。<b>自動</b>を入れると、数式とパラメーターがゆっくり遷移し続けて飽きません。
+    <b>マイク</b>を入れると周囲の音に反応します（初期はオフ）。キーボードは Space=再生/停止、R=ランダム、A=自動、M=モード切替、H=ボタン表示/非表示、S=PNG保存です。
   </p>
   <div class="chips">
     <button class="chip" id="btnClear" type="button">画面を消して描き直す</button>
@@ -140,18 +203,26 @@
 <nav id="bar" aria-label="操作">
   <div class="row-main">
     <button id="btnRandom" type="button">ランダム</button>
-    <button class="btn-big on" id="btnAuto" type="button">自動<small>飽きない遷移</small></button>
-    <button class="btn-big" id="btnPng" type="button">PNG<small>壁紙に保存</small></button>
-    <button class="btn-big" id="btnRec" type="button">動画録画<small>WebM・最大60秒</small></button>
+    <button class="btn-big" id="btnPause" type="button" aria-pressed="false">❚❚ 一時停止<small id="pauseSub">再生中・宇宙効果ON</small></button>
+    <button class="btn-big on" id="btnAuto" type="button" aria-pressed="true">自動<small>飽きない遷移</small></button>
+  </div>
+  <div class="row-mode">
+    <div class="segmented" role="group" aria-label="表示モード">
+      <button id="btnModeSimple" type="button" aria-pressed="false">シンプル<small>線そのもの</small></button>
+      <button id="btnModeEffect" type="button" class="on" aria-pressed="true">✦ 効果付き<small>再生で宇宙に</small></button>
+    </div>
+    <button id="btnPresets" type="button" aria-expanded="false">プリセット</button>
+    <button id="btnAdjust" type="button" aria-expanded="false">数式・調整</button>
   </div>
   <div class="row-sub">
-    <button id="btnPresets" type="button">プリセット</button>
-    <button id="btnAdjust" type="button">数式・調整</button>
-    <button id="btnMic" type="button">マイク</button>
-    <button id="btnPause" type="button">一時停止</button>
+    <button id="btnPng" type="button">PNG保存</button>
+    <button id="btnRec" type="button">動画録画</button>
+    <button id="btnMic" type="button" aria-pressed="false">マイク</button>
     <button id="btnFull" type="button">全画面</button>
+    <button id="btnHideUi" type="button">隠す</button>
   </div>
 </nav>
+<button id="showUi" type="button" aria-label="操作ボタンを表示">⋯</button>
 
 <script>
 "use strict";
@@ -390,10 +461,36 @@ var simTime = 0;
 var touch = { x: 0, y: 0, strength: 0, down: false };
 var burst = { x: 0, y: 0, age: 99 };
 var audio = { on: false, level: 0, bass: 0, ctx: null, analyser: null, stream: null, data: null };
+/* 表示モード: simple=線そのもの / effect=再生中に宇宙表現（星屑・ネビュラ・グロー・流れ星）。
+   宇宙表現は表示側の後処理なので、切り替えてもフィードバックの絵は壊れない。
+   一時停止中は効果付きでも cosmicLevel が 15% までふわっと下がる。 */
+var mode = "effect";
+var cosmicLevel = 0, cosmicStrength = 1, displayTime = 0;
+var fx = { stars: true, nebula: true, glow: true, meteor: true };
+var captureCosmic = null, capturing = false, pausedDirty = true;
+var reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+if (reduceMotion) auto = false;
+function cosmicGoal(){
+  if (mode !== "effect") return 0;
+  return (paused ? 0.15 : 1) * cosmicStrength;
+}
+function easeCosmic(dt){
+  var goal = cosmicGoal();
+  cosmicLevel += (goal - cosmicLevel) * (1 - Math.exp(-dt * 2.4));
+  if (Math.abs(goal - cosmicLevel) < 0.002) cosmicLevel = goal;
+}
 
 function $(id){ return document.getElementById(id); }
 var toastTimer = 0;
+var statusWakeTimer = 0;
+function wakeStatus(){
+  var el = $("status"); if (!el) return;
+  el.classList.add("awake");
+  clearTimeout(statusWakeTimer);
+  statusWakeTimer = setTimeout(function(){ el.classList.remove("awake"); }, 4200);
+}
 function toast(msg){
+  wakeStatus();
   var el = $("toast"); el.textContent = msg; el.classList.add("show");
   clearTimeout(toastTimer); toastTimer = setTimeout(function(){ el.classList.remove("show"); }, 2600);
 }
@@ -418,7 +515,7 @@ var FRAG_FEEDBACK = [
 "uniform vec2 uRes;",
 "uniform float uTime, uFrame, uZoom, uRot, uWarp, uDecay, uHue, uSpread, uHueCycle;",
 "uniform float uSym, uSrcSize, uSrcPower, uSat, uDrift, uAudio, uBass, uLine, uWhite;",
-"uniform float uWarpA, uWarpB, uWarpMix, uSrcA, uSrcB, uSrcMix;",
+"uniform float uWarpA, uWarpB, uWarpMix, uSrcA, uSrcB, uSrcMix, uCosmic;",
 "uniform vec4 uTouch;",   /* xy:位置(p空間) z:強さ w:波紋の年齢 */
 "uniform vec3 uBurst;",   /* xy:位置 z:年齢 */
 "const float PI = 3.14159265;",
@@ -763,7 +860,7 @@ var FRAG_FEEDBACK = [
 "  col *= pow(uDecay, uFrame);",
 "  col = hueRotate(col, uHueCycle * uFrame);",
 "  float luma = dot(col, vec3(0.299, 0.587, 0.114));",
-"  col = mix(vec3(luma), col, 1.0 + 0.018 * uFrame);",
+"  col = mix(vec3(luma), col, 1.0 + mix(0.005, 0.018, clamp(uCosmic, 0.0, 1.0)) * uFrame);",
 "  col = max(col - (0.0016 + hash(vUv * uRes + fract(uTime)) * 0.0022) * uFrame, 0.0);",
 "  /* 発生源を注ぐ (減衰と釣り合う量) */",
 "  vec3 sg = sourceGlow(p, uSrcA);",
@@ -771,9 +868,9 @@ var FRAG_FEEDBACK = [
 "  float inject = uSrcPower * (1.0 - uDecay) * 5.4 * (0.75 + uAudio * 1.1) * uFrame;",
 "  vec3 srcCol = mix(palette(sg.y), vec3(1.0), clamp(sg.z * uWhite, 0.0, 1.0));",
 "  col += srcCol * sg.x * inject;",
-"  /* 中心に薄い星雲の芯を置き、黒い空洞にならないように */",
+"  /* 中心の星雲の芯は効果付きのときだけ（シンプルでは線そのものを） */",
 "  col += palette(0.35 + uTime * 0.02) * exp(-pow(length(p) / 0.085, 2.0))",
-"         * (1.0 - uDecay) * 0.26 * uSrcPower * uFrame;",
+"         * (1.0 - uDecay) * 0.26 * uSrcPower * uFrame * clamp(uCosmic, 0.0, 1.0);",
 "  /* 指の光の種 */",
 "  if (uTouch.z > 0.001) {",
 "    float d = length(p - uTouch.xy);",
@@ -794,18 +891,97 @@ var FRAG_DISPLAY = [
 "varying vec2 vUv;",
 "uniform sampler2D uTex;",
 "uniform vec2 uRes;",
+"uniform float uTime, uCosmic, uHue, uSpread;",
+"uniform vec4 uFx;",   /* x:星屑 y:ネビュラ z:グロー w:流れ星 */
+"float hashD(vec2 p){ vec2 q = fract(p * vec2(123.34, 456.21)); q += dot(q, q + 45.32); return fract(q.x * q.y); }",
+"vec3 hsv2rgbD(vec3 c){",
+"  vec3 p = abs(fract(c.xxx + vec3(0.0, 2.0/3.0, 1.0/3.0)) * 6.0 - 3.0);",
+"  return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y);",
+"}",
+"vec3 paletteD(float x){",
+"  float h = mod(uHue + x * uSpread, 360.0) / 360.0;",
+"  return hsv2rgbD(vec3(h, 0.78, 1.0));",
+"}",
+/* 星屑1層: 格子ごとに1つ、瞬きながら光る */
+"vec3 starLayer(vec2 p, float scale, float bright){",
+"  vec2 gp = p * scale;",
+"  vec2 id = floor(gp); vec2 gv = fract(gp) - 0.5;",
+"  float h = hashD(id);",
+"  vec2 off = (vec2(hashD(id + 7.1), hashD(id + 3.7)) - 0.5) * 0.72;",
+"  vec2 d = gv - off;",
+"  float tw = 0.45 + 0.55 * pow(0.5 + 0.5 * sin(uTime * (1.4 + h * 2.2) + h * 43.0), 2.0);",
+"  float core = exp(-dot(d, d) / 0.0045);",
+"  float spark = exp(-abs(d.x) / 0.012) * exp(-abs(d.y) / 0.16)",
+"              + exp(-abs(d.y) / 0.012) * exp(-abs(d.x) / 0.16);",
+"  float star = (core + spark * 0.30 * step(0.86, h)) * tw * step(0.58, h) * bright;",
+"  vec3 tint = mix(vec3(1.0), paletteD(h * 1.3), 0.45);",
+"  return tint * star;",
+"}",
+/* 流れ星: 約11秒に一度、斜めにすっと流れる */
+"float meteor(vec2 p){",
+"  float ph = fract(uTime / 11.0 + 0.37);",
+"  float act = ph / 0.085;",
+"  if (act > 1.0) return 0.0;",
+"  vec2 dir = normalize(vec2(1.0, -0.42));",
+"  vec2 head = vec2(-0.85, 0.52) + dir * act * 2.1;",
+"  vec2 d = p - head;",
+"  float along = dot(d, -dir);",
+"  float perp = abs(dot(d, vec2(-dir.y, dir.x)));",
+"  float trail = exp(-pow(perp / 0.0032, 2.0)) * exp(-max(along, 0.0) * 10.0) * step(0.0, along);",
+"  float headGlow = exp(-dot(d, d) / 0.00045);",
+"  float fade = sin(act * 3.14159265);",
+"  return (trail * 0.85 + headGlow) * fade;",
+"}",
 "void main(){",
+"  float c = clamp(uCosmic, 0.0, 1.0);",
+"  float cOver = max(uCosmic - 1.0, 0.0);",
+"  float aspect = uRes.x / uRes.y;",
+"  vec2 p = vec2((vUv.x - 0.5) * aspect, vUv.y - 0.5);",
 "  vec3 col = texture2D(uTex, vUv).rgb;",
+"  if (c > 0.001) {",   /* 効果付き: ごく薄い色収差でレンズ感 */
+"    vec2 ca = (vUv - 0.5) * 0.0038 * c;",
+"    col.r = mix(col.r, texture2D(uTex, vUv + ca).r, 0.65);",
+"    col.b = mix(col.b, texture2D(uTex, vUv - ca).b, 0.65);",
+"  }",
 "  vec2 px = 3.5 / uRes;",
-"  vec3 bloom = vec3(0.0);",
-"  bloom += texture2D(uTex, vUv + vec2( px.x, 0.0)).rgb;",
-"  bloom += texture2D(uTex, vUv + vec2(-px.x, 0.0)).rgb;",
-"  bloom += texture2D(uTex, vUv + vec2(0.0,  px.y)).rgb;",
-"  bloom += texture2D(uTex, vUv + vec2(0.0, -px.y)).rgb;",
-"  vec3 blur = bloom * 0.25;",
-"  col += blur * 0.10 + (col - blur) * 0.68;",
-"  col = col / (col + 0.52) * 1.38;",          /* ソフトなトーンマップ */
-"  float vig = 1.0 - 0.32 * pow(length(vUv - 0.5) * 1.35, 2.0);",
+"  vec3 blur = (texture2D(uTex, vUv + vec2( px.x, 0.0)).rgb",
+"             + texture2D(uTex, vUv + vec2(-px.x, 0.0)).rgb",
+"             + texture2D(uTex, vUv + vec2(0.0,  px.y)).rgb",
+"             + texture2D(uTex, vUv + vec2(0.0, -px.y)).rgb) * 0.25;",
+"  float lum = dot(col, vec3(0.299, 0.587, 0.114));",
+"  if (c > 0.001 && uFx.y > 0.5) {",   /* ネビュラ: 暗いところにだけ色の雲 */
+"    float t = uTime * 0.016;",
+"    float n1 = 0.5 + 0.5 * sin(p.x * 3.0 + 2.3 * sin(p.y * 2.2 - t * 2.0) + t * 3.0);",
+"    float n2 = 0.5 + 0.5 * sin(p.y * 3.8 - 2.0 * sin(p.x * 2.6 + t * 1.6) - t * 2.2);",
+"    float neb = pow(n1 * n2, 2.1);",
+"    float dark = 1.0 - clamp(lum * 1.7, 0.0, 1.0);",
+"    col += paletteD(0.12 + neb * 0.85) * neb * 0.17 * c * dark;",
+"    col += paletteD(0.72) * pow(n2, 3.0) * 0.05 * c * dark;",
+"  }",
+"  /* グローは効果付きだけ。シンプルは軽いシャープのみで線をクリーンに */",
+"  float glowAmt = (0.15 * c + 0.20 * cOver) * uFx.z;",
+"  if (glowAmt > 0.001) {",
+"    vec2 px2 = 10.0 / uRes;",
+"    vec3 blur2 = (texture2D(uTex, vUv + vec2( px2.x,  px2.y)).rgb",
+"                + texture2D(uTex, vUv + vec2(-px2.x,  px2.y)).rgb",
+"                + texture2D(uTex, vUv + vec2( px2.x, -px2.y)).rgb",
+"                + texture2D(uTex, vUv + vec2(-px2.x, -px2.y)).rgb) * 0.25;",
+"    col += blur * glowAmt + blur2 * glowAmt * 1.15;",
+"  }",
+"  col += (col - blur) * mix(0.30, 0.60, c);",
+"  col = col / (col + mix(0.62, 0.52, c)) * mix(1.28, 1.38, c);",  /* ソフトなトーンマップ */
+"  float lum2 = dot(col, vec3(0.299, 0.587, 0.114));",
+"  col = mix(vec3(lum2), col, 1.0 + 0.16 * c);",
+"  if (c > 0.001) {",
+"    float dark2 = 1.0 - clamp(lum2 * 1.9, 0.0, 1.0);",
+"    if (uFx.x > 0.5) {",   /* 星屑2層（明るい線の上には出さない） */
+"      vec2 drift = vec2(uTime * 0.004, uTime * 0.0016);",
+"      col += starLayer(p + drift, 34.0, 0.75) * c * dark2;",
+"      col += starLayer(p - drift * 0.6 + 4.7, 78.0, 0.5) * c * dark2;",
+"    }",
+"    if (uFx.w > 0.5) col += vec3(0.85, 0.92, 1.0) * meteor(p) * c * (0.35 + 0.65 * dark2);",
+"  }",
+"  float vig = 1.0 - mix(0.07, 0.34, c) * pow(length(vUv - 0.5) * 1.35, 2.0);",
 "  gl_FragColor = vec4(clamp(col * vig, 0.0, 1.0), 1.0);",
 "}"
 ].join("\n");
@@ -936,7 +1112,14 @@ function updateResInfo(){
     RES_MODES[resMode].name + "）。PNGと動画もこの解像度で保存されます。";
 }
 var resizeTimer = 0;
-window.addEventListener("resize", function(){ clearTimeout(resizeTimer); resizeTimer = setTimeout(resize, 180); });
+function syncBarHeight(){
+  var bar = $("bar");
+  if (bar) document.documentElement.style.setProperty("--barH", bar.offsetHeight + "px");
+}
+window.addEventListener("resize", function(){
+  syncBarHeight();
+  clearTimeout(resizeTimer); resizeTimer = setTimeout(resize, 180);
+});
 
 function drawQuad(pr){
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -974,6 +1157,7 @@ function step(frameScale){
   gl.uniform1f(u.uWhite, cur.white);
   gl.uniform1f(u.uWarpA, warpA); gl.uniform1f(u.uWarpB, warpB); gl.uniform1f(u.uWarpMix, warpMix);
   gl.uniform1f(u.uSrcA, srcA); gl.uniform1f(u.uSrcB, srcB); gl.uniform1f(u.uSrcMix, srcMix);
+  gl.uniform1f(u.uCosmic, captureCosmic !== null ? captureCosmic : cosmicLevel);
   gl.uniform4f(u.uTouch, touch.x, touch.y, touch.strength, 0);
   gl.uniform3f(u.uBurst, burst.x, burst.y, burst.age);
   drawQuad(progFeed);
@@ -986,6 +1170,11 @@ function display(){
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, targets[curTarget].tex);
   gl.uniform1i(progDisp.uni.uTex, 0);
   gl.uniform2f(progDisp.uni.uRes, W, H);
+  gl.uniform1f(progDisp.uni.uTime, displayTime);
+  gl.uniform1f(progDisp.uni.uCosmic, captureCosmic !== null ? captureCosmic : cosmicLevel);
+  gl.uniform1f(progDisp.uni.uHue, cur.hue);
+  gl.uniform1f(progDisp.uni.uSpread, cur.spread);
+  gl.uniform4f(progDisp.uni.uFx, fx.stars ? 1 : 0, fx.nebula ? 1 : 0, fx.glow ? 1 : 0, fx.meteor ? 1 : 0);
   drawQuad(progDisp);
 }
 /* 最初から豊かな画面になるよう先回し描画。
@@ -1095,6 +1284,7 @@ buildChips("palChips", PALETTES, palChipEls, function(i){
 });
 
 var presetGrid = $("presetGrid");
+var presetButtons = [], presetSections = [];
 PRESET_GROUPS.forEach(function(group){
   var head = document.createElement("div");
   head.className = "preset-group";
@@ -1112,9 +1302,62 @@ PRESET_GROUPS.forEach(function(group){
     b.appendChild(bold); b.appendChild(small);
     b.addEventListener("click", function(){ applyPreset(preset, 2.5); toast(preset.name); });
     grid.appendChild(b);
+    presetButtons.push({ el: b, preset: preset });
   });
   presetGrid.appendChild(grid);
+  presetSections.push({ cat: group[0], head: head, grid: grid });
 });
+/* 系統フィルタ: 56種から探しやすく */
+(function buildPresetFilter(){
+  var box = $("presetFilter");
+  var items = [{ cat: "all", name: "すべて " + PRESETS.length + "種" }].concat(
+    PRESET_GROUPS.map(function(g){
+      var n = PRESETS.filter(function(pr){ return pr.cat === g[0]; }).length;
+      return { cat: g[0], name: g[1] + " " + n };
+    }));
+  items.forEach(function(item, i){
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "chip" + (i === 0 ? " on" : "");
+    b.textContent = item.name;
+    b.setAttribute("aria-pressed", i === 0 ? "true" : "false");
+    b.addEventListener("click", function(){
+      Array.prototype.forEach.call(box.children, function(el){
+        el.classList.remove("on"); el.setAttribute("aria-pressed", "false");
+      });
+      b.classList.add("on"); b.setAttribute("aria-pressed", "true");
+      presetSections.forEach(function(sec){
+        var show = item.cat === "all" || sec.cat === item.cat;
+        sec.head.style.display = show ? "" : "none";
+        sec.grid.style.display = show ? "" : "none";
+      });
+    });
+    box.appendChild(b);
+  });
+})();
+/* 宇宙効果の内訳トグル + 強さ */
+(function buildFxControls(){
+  var box = $("fxChips");
+  [["stars", "星屑"], ["nebula", "ネビュラ"], ["glow", "グロー"], ["meteor", "流れ星"]].forEach(function(item){
+    var key = item[0];
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "chip on"; b.textContent = item[1];
+    b.setAttribute("aria-pressed", "true");
+    b.addEventListener("click", function(){
+      fx[key] = !fx[key];
+      b.classList.toggle("on", fx[key]);
+      b.setAttribute("aria-pressed", fx[key] ? "true" : "false");
+      pausedDirty = true;
+      if (fx[key] && mode !== "effect") toast("「" + item[1] + "」は効果付きモードで効きます");
+    });
+    box.appendChild(b);
+  });
+  var slider = $("sl-cosmic"), out = $("out-cosmic");
+  slider.addEventListener("input", function(){
+    cosmicStrength = parseFloat(slider.value);
+    out.textContent = "×" + cosmicStrength.toFixed(2);
+    pausedDirty = true;
+  });
+})();
 
 var sliderEls = {};
 (function buildSliders(){
@@ -1158,41 +1401,123 @@ function refreshChips(){
 var fpsShown = 0, recStartedAt = 0, recording = false;
 function updateStatus(){
   var narrow = window.innerWidth < 560;
+  var modeLabel = mode === "effect" ? "✦ 効果付き" : "シンプル";
   var parts = narrow
-    ? [label, WARPS[warpB].name, SOURCES[srcB].name]
-    : [label, WARPS[warpB].name + " " + WARPS[warpB].formula, SOURCES[srcB].name];
+    ? [label, modeLabel]
+    : [label, WARPS[warpB].name + " × " + SOURCES[srcB].name, modeLabel];
   if (auto) parts.push("自動ON");
   if (audio.on) parts.push("マイクON");
   if (paused) parts.push("一時停止中");
-  parts.push(W + "×" + H);
-  if (fpsShown) parts.push(fpsShown + "fps");
+  if (fpsShown && !paused) parts.push(fpsShown + "fps");
   var html = parts.map(function(s){
-    return '<span style="white-space:nowrap">' +
-      s.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</span>";
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
   }).join(" ｜ ");
   if (recording){
     var sec = Math.floor((performance.now() - recStartedAt) / 1000);
     html = '<span class="rec">● 録画中 ' + sec + '秒</span> ｜ ' + html;
   }
   $("status").innerHTML = html;
+  if (typeof presetButtons !== "undefined"){
+    presetButtons.forEach(function(pb){ pb.el.classList.toggle("on", pb.preset.name === label); });
+  }
 }
 
 /* ---------- パネル開閉 ---------- */
 var panel = $("panel");
+var panelSection = null;
+function syncPanelButtons(){
+  var open = panel.classList.contains("open");
+  $("btnPresets").setAttribute("aria-expanded", open && panelSection === "secPreset" ? "true" : "false");
+  $("btnAdjust").setAttribute("aria-expanded", open && panelSection !== "secPreset" ? "true" : "false");
+  $("btnPresets").classList.toggle("on", open && panelSection === "secPreset");
+  $("btnAdjust").classList.toggle("on", open && panelSection !== "secPreset");
+}
 function openPanel(sectionId){
   panel.classList.add("open");
+  panelSection = sectionId;
+  syncPanelButtons();
   if (sectionId){
     var el = $(sectionId);
-    setTimeout(function(){ panel.scrollTop = Math.max(0, el.offsetTop - 14); }, 30);
+    setTimeout(function(){ panel.scrollTop = Math.max(0, el.offsetTop - 64); }, 30);
   }
 }
-$("btnPresets").addEventListener("click", function(){
-  panel.classList.contains("open") ? panel.classList.remove("open") : openPanel("secPreset");
+function closePanel(){
+  panel.classList.remove("open");
+  panelSection = null;
+  syncPanelButtons();
+}
+function togglePanel(sectionId){
+  if (panel.classList.contains("open") && panelSection === sectionId) closePanel();
+  else openPanel(sectionId);
+}
+$("btnPresets").addEventListener("click", function(){ togglePanel("secPreset"); });
+$("btnAdjust").addEventListener("click", function(){ togglePanel("secMode"); });
+$("panelClose").addEventListener("click", closePanel);
+/* パネル見出しを下へスワイプで閉じる */
+(function panelSwipe(){
+  var head = $("panelHead"), startY = null;
+  head.addEventListener("pointerdown", function(e){ startY = e.clientY; });
+  head.addEventListener("pointermove", function(e){
+    if (startY !== null && e.clientY - startY > 46){ startY = null; closePanel(); }
+  });
+  head.addEventListener("pointerup", function(){ startY = null; });
+  head.addEventListener("pointercancel", function(){ startY = null; });
+})();
+
+/* ---- 表示モード切替 ---- */
+function syncModeButtons(){
+  var simple = mode === "simple";
+  $("btnModeSimple").classList.toggle("on", simple);
+  $("btnModeEffect").classList.toggle("on", !simple);
+  $("btnModeSimple").setAttribute("aria-pressed", simple ? "true" : "false");
+  $("btnModeEffect").setAttribute("aria-pressed", simple ? "false" : "true");
+  syncPauseButton();
+}
+function setMode(next, quiet){
+  if (mode === next) return;
+  mode = next;
+  pausedDirty = true;
+  syncModeButtons();
+  updateStatus();
+  if (!quiet){
+    if (mode === "simple") toast("シンプル: 星屑・グローなしで線そのものを");
+    else toast(paused ? "効果付き: 再生すると宇宙表現が効きます" : "効果付き: 星屑・ネビュラ・グローON");
+  }
+}
+$("btnModeSimple").addEventListener("click", function(){ setMode("simple"); });
+$("btnModeEffect").addEventListener("click", function(){ setMode("effect"); });
+
+/* ---- 再生/一時停止（効果の連動を見える形に） ---- */
+function syncPauseButton(){
+  var btn = $("btnPause"), sub = $("pauseSub");
+  btn.setAttribute("aria-pressed", paused ? "true" : "false");
+  btn.classList.toggle("on", paused);
+  if (paused){
+    btn.firstChild.textContent = "▶ 再生";
+    sub.textContent = mode === "effect" ? "停止中・効果を抑制中" : "停止中・シンプル表示";
+  } else {
+    btn.firstChild.textContent = "❚❚ 一時停止";
+    sub.textContent = mode === "effect" ? "再生中・宇宙効果ON" : "再生中・シンプル表示";
+  }
+}
+function setPaused(next){
+  paused = next;
+  pausedDirty = true;
+  syncPauseButton();
+  updateStatus();
+  wakeStatus();
+}
+
+/* ---- 操作ボタンを隠して眺める ---- */
+function setUiHidden(hidden){
+  document.body.classList.toggle("ui-hidden", hidden);
+  if (hidden) closePanel();
+}
+$("btnHideUi").addEventListener("click", function(){
+  setUiHidden(true);
+  toast("ダブルタップか右下のボタンで戻ります");
 });
-$("btnAdjust").addEventListener("click", function(){
-  panel.classList.contains("open") ? panel.classList.remove("open") : openPanel("secWarp");
-});
-$("panelClose").addEventListener("click", function(){ panel.classList.remove("open"); });
+$("showUi").addEventListener("click", function(){ setUiHidden(false); wakeStatus(); });
 $("btnClear").addEventListener("click", function(){ clearCanvas(); toast("描き直しました"); });
 
 /* ---------- 主役ボタン ---------- */
@@ -1203,15 +1528,14 @@ $("btnRandom").addEventListener("click", function(){
 $("btnAuto").addEventListener("click", function(){
   auto = !auto;
   this.classList.toggle("on", auto);
+  this.setAttribute("aria-pressed", auto ? "true" : "false");
   if (auto){ nextAutoAt = performance.now() + rand(9000, 14000); toast("自動モード: 数式とパラメーターが遷移し続けます"); }
   else toast("自動モードを止めました");
   updateStatus();
 });
 $("btnPause").addEventListener("click", function(){
-  paused = !paused;
-  this.textContent = paused ? "再生" : "一時停止";
-  this.classList.toggle("on", paused);
-  updateStatus();
+  setPaused(!paused);
+  if (paused && mode === "effect") toast("一時停止中は宇宙効果を抑えます（PNG保存は効果付きのまま）");
 });
 $("btnFull").addEventListener("click", function(){
   if (document.fullscreenElement) document.exitFullscreen();
@@ -1230,9 +1554,13 @@ function download(blob, name){
   setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 4000);
 }
 $("btnPng").addEventListener("click", function(){
+  /* 一時停止で効果が抑えられていても、保存画像は選択モードの見た目で焼き込む */
+  capturing = true;
+  captureCosmic = mode === "effect" ? cosmicStrength : 0;
   display();
   canvas.toBlob(function(blob){
-    if (blob){ download(blob, "trippy-space-jp-" + stamp() + ".png"); toast("PNGを保存しました（" + W + "×" + H + "）。写真アプリから壁紙に設定できます"); }
+    captureCosmic = null; capturing = false; pausedDirty = true;
+    if (blob){ download(blob, "trippy-space-jp-" + stamp() + ".png"); toast("PNGを保存しました（" + W + "×" + H + "・" + (mode === "effect" ? "効果付き" : "シンプル") + "）。写真アプリから壁紙に設定できます"); }
     else toast("PNG保存に失敗しました");
   }, "image/png");
 });
@@ -1241,6 +1569,7 @@ $("btnPng").addEventListener("click", function(){
 var recorder = null, recChunks = [], recTimer = 0;
 $("btnRec").addEventListener("click", function(){
   if (recording){ stopRec(); return; }
+  if (paused){ setPaused(false); toast("録画のため再生を再開しました"); }
   if (!canvas.captureStream || typeof MediaRecorder === "undefined"){
     toast("このブラウザでは動画録画が使えません"); return;
   }
@@ -1261,7 +1590,7 @@ $("btnRec").addEventListener("click", function(){
   recorder.start(250);
   recording = true; recStartedAt = performance.now();
   this.classList.add("recording");
-  this.innerHTML = "録画停止<small>タップで保存</small>";
+  this.textContent = "● 録画停止";
   recTimer = setTimeout(stopRec, 60000);
   toast("録画中… もう一度押すと保存します（最大60秒）");
   updateStatus();
@@ -1271,7 +1600,7 @@ function stopRec(){
   recording = false; clearTimeout(recTimer);
   var btn = $("btnRec");
   btn.classList.remove("recording");
-  btn.innerHTML = "動画録画<small>WebM・最大60秒</small>";
+  btn.textContent = "動画録画";
   if (recorder && recorder.state !== "inactive") recorder.stop();
   updateStatus();
 }
@@ -1283,7 +1612,7 @@ $("btnMic").addEventListener("click", function(){
     audio.on = false; audio.level = 0; audio.bass = 0;
     if (audio.stream) audio.stream.getTracks().forEach(function(t){ t.stop(); });
     if (audio.ctx) audio.ctx.close();
-    btn.classList.remove("on"); btn.textContent = "マイク";
+    btn.classList.remove("on"); btn.textContent = "マイク"; btn.setAttribute("aria-pressed", "false");
     toast("マイクを止めました"); updateStatus();
     return;
   }
@@ -1299,7 +1628,7 @@ $("btnMic").addEventListener("click", function(){
     audio.data = new Uint8Array(audio.analyser.frequencyBinCount);
     srcNode.connect(audio.analyser);
     audio.on = true;
-    btn.classList.add("on"); btn.textContent = "マイクON";
+    btn.classList.add("on"); btn.textContent = "マイクON"; btn.setAttribute("aria-pressed", "true");
     toast("マイク反応ON: 音に合わせて光が脈打ちます");
     updateStatus();
   }).catch(function(){
@@ -1326,8 +1655,9 @@ function pointerToP(e){
     y: 0.5 - e.clientY / window.innerHeight
   };
 }
-var downAt = 0, downPos = null;
+var downAt = 0, downPos = null, lastTapAt = 0, lastTapPos = null;
 canvas.addEventListener("pointerdown", function(e){
+  wakeStatus();
   var p = pointerToP(e);
   touch.x = p.x; touch.y = p.y; touch.down = true; touch.strength = 1;
   downAt = performance.now(); downPos = { x: e.clientX, y: e.clientY };
@@ -1343,8 +1673,19 @@ function pointerEnd(e){
   touch.down = false;
   var moved = downPos ? Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) : 99;
   if (performance.now() - downAt < 260 && moved < 14){
-    var p = pointerToP(e);
-    burst.x = p.x; burst.y = p.y; burst.age = 0;
+    var now = performance.now();
+    var isDouble = lastTapPos && now - lastTapAt < 380 &&
+      Math.hypot(e.clientX - lastTapPos.x, e.clientY - lastTapPos.y) < 44;
+    if (isDouble){
+      lastTapAt = 0; lastTapPos = null;
+      var hidden = !document.body.classList.contains("ui-hidden");
+      setUiHidden(hidden);
+      if (hidden) toast("ダブルタップか右下のボタンで戻ります");
+    } else {
+      lastTapAt = now; lastTapPos = { x: e.clientX, y: e.clientY };
+      var p = pointerToP(e);
+      burst.x = p.x; burst.y = p.y; burst.age = 0;
+    }
   }
 }
 canvas.addEventListener("pointerup", pointerEnd);
@@ -1358,6 +1699,10 @@ window.addEventListener("keydown", function(e){
   else if (k === "r") $("btnRandom").click();
   else if (k === "a") $("btnAuto").click();
   else if (k === "s") $("btnPng").click();
+  else if (k === "m") setMode(mode === "effect" ? "simple" : "effect");
+  else if (k === "h") setUiHidden(!document.body.classList.contains("ui-hidden"));
+  else if (k === "f") $("btnFull").click();
+  else if (k === "escape"){ closePanel(); setUiHidden(false); }
 });
 
 /* ---------- メインループ ---------- */
@@ -1381,11 +1726,21 @@ function animate(now){
     fpsCount = 0; fpsAt = now;
     updateStatus();
   }
-  if (prerollRemaining > 0){
-    runPrerollChunk();
-    if (paused){ display(); return; }
+  if (capturing) return;
+  if (prerollRemaining > 0) runPrerollChunk();
+  if (paused){
+    /* 停止中は宇宙効果を抑える方向へなめらかに寄せ、星の時間も止める。
+       遷移が終わったら描き直さない（電池のため）。 */
+    var before = cosmicLevel;
+    easeCosmic(dt);
+    if (pausedDirty || cosmicLevel !== before || prerollRemaining > 0){
+      display();
+      pausedDirty = false;
+    }
+    return;
   }
-  if (paused) return;
+  easeCosmic(dt);
+  displayTime += dt;
 
   /* 止まらないための自動調整（標準モードのみ。軽量・高画質を自分で選んだときは変えない）。
      約1.2秒ごとに実fpsを測り、重ければすぐ解像度を落とし、余裕が続けば少しずつ戻す。
@@ -1456,10 +1811,20 @@ Object.assign(cur, tgt);
 warpA = warpB = PRESETS[2].warp; warpMix = 1;
 srcA = srcB = PRESETS[2].src; srcMix = 1;
 refreshChips(); syncSliders();
+$("btnAuto").classList.toggle("on", auto);
+$("btnAuto").setAttribute("aria-pressed", auto ? "true" : "false");
+syncModeButtons();
+syncBarHeight();
 resize();
+syncBarHeight();
 updateStatus();
+wakeStatus();
 requestAnimationFrame(animate);
-setTimeout(function(){ toast("画面をなぞると光の種、ランダムで数式が変わります"); }, 700);
+setTimeout(function(){
+  toast(reduceMotion
+    ? "自動遷移はオフで開始しました。シンプル/効果付きは下で切替できます"
+    : "再生中は宇宙効果ON。下の「シンプル」で線そのものにもできます");
+}, 700);
 </script>
 </body>
 </html>

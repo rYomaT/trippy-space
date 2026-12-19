@@ -19,12 +19,14 @@
   /* Tiny one-line status at the top */
   #status {
     position: fixed; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 50%; transform: translateX(-50%);
-    max-width: 96vw; white-space: normal; line-height: 1.45;
-    font-size: 11px; letter-spacing: .04em; color: rgba(235,240,255,.88);
+    max-width: 96vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.45;
+    font-size: 11px; letter-spacing: .04em; color: rgba(235,240,255,.92);
     background: rgba(5,8,20,.58); border: 1px solid rgba(160,180,255,.18);
     padding: 4px 12px; border-radius: 999px;
     pointer-events: none; z-index: 5; text-align: center;
+    opacity: .48; transition: opacity .6s ease, transform .35s ease;
   }
+  #status.awake { opacity: 1; }
   #status .rec { color: #ff7a7a; font-weight: 700; }
   #toast {
     position: fixed; top: calc(env(safe-area-inset-top, 0px) + 42px); left: 50%; transform: translateX(-50%);
@@ -41,7 +43,35 @@
     background: linear-gradient(to top, rgba(2,3,10,.92), rgba(2,3,10,.68) 70%, transparent);
   }
   .row-main { display: flex; gap: 8px; align-items: stretch; max-width: 860px; margin: 0 auto; }
+  .row-mode { display: flex; gap: 6px; align-items: stretch; max-width: 860px; margin: 7px auto 0; }
   .row-sub { display: flex; gap: 6px; max-width: 860px; margin: 7px auto 0; }
+  #bar, #status { transition: opacity .35s ease, transform .35s ease; }
+  body.ui-hidden #bar { opacity: 0; transform: translateY(16px); pointer-events: none; }
+  body.ui-hidden #status { opacity: 0; transform: translate(-50%, -10px); }
+  #showUi {
+    position: fixed; right: 12px; z-index: 8; display: none;
+    bottom: calc(12px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    width: 46px; height: 46px; min-height: 46px; border-radius: 999px; font-size: 17px;
+    background: rgba(10,14,34,.55); border-color: rgba(160,180,255,.35); color: rgba(235,240,255,.85);
+  }
+  body.ui-hidden #showUi { display: block; }
+  /* Simple / Effects segmented toggle */
+  .segmented {
+    flex: 1.85; display: flex; gap: 3px; padding: 3px; border-radius: 15px;
+    background: rgba(10,14,34,.72); border: 1px solid rgba(150,175,255,.30);
+  }
+  .segmented button {
+    flex: 1; min-height: 42px; border: none; border-radius: 12px; background: transparent;
+    font-size: 13.5px; font-weight: 700; color: rgba(210,220,255,.72); white-space: nowrap; padding: 4px 2px;
+  }
+  .segmented button small { display: block; font-size: 9px; font-weight: 400; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .segmented button.on { color: #fff; }
+  #btnModeSimple.on { background: linear-gradient(120deg, #475569, #64748b); box-shadow: inset 0 0 0 1px rgba(255,255,255,.28); }
+  #btnModeEffect.on {
+    background: linear-gradient(120deg, #1e3a8a, #6d28d9 55%, #be185d);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.35), 0 2px 16px rgba(109,40,217,.55);
+  }
+  .row-mode > button { flex: 1; font-size: 13px; font-weight: 700; border-radius: 14px; min-height: 48px; white-space: nowrap; padding: 4px 2px; }
   button {
     font: inherit; color: #eef2ff; background: rgba(28,36,70,.66);
     border: 1px solid rgba(150,175,255,.30); border-radius: 14px;
@@ -55,15 +85,20 @@
     border-color: rgba(255,255,255,.35); box-shadow: 0 4px 26px rgba(147,51,234,.45);
   }
   .btn-big { flex: 1; min-width: 0; min-height: 54px; font-size: 14.5px; font-weight: 700; border-radius: 17px; white-space: nowrap; padding: 6px 4px; }
-  .btn-big small { display: block; font-size: 9px; font-weight: 400; opacity: .75; letter-spacing: .02em; white-space: nowrap; }
+  .btn-big small { display: block; font-size: 9px; overflow: hidden; text-overflow: ellipsis; font-weight: 400; opacity: .75; letter-spacing: .02em; white-space: nowrap; }
   #btnRec.recording { background: rgba(190,30,45,.85); border-color: #ffb3b3; }
-  .row-sub button { flex: 1; min-width: 0; font-size: 12px; padding: 5px 2px; border-radius: 11px; background: rgba(18,24,50,.55); white-space: nowrap; }
+  .row-sub button { flex: 1; min-width: 0; font-size: 11.5px; min-height: 40px; padding: 5px 2px; border-radius: 11px; background: rgba(18,24,50,.55); white-space: nowrap; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #a5b4fc; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    #bar, #status, #toast { transition: none; }
+    #panel.open { animation: none; }
+  }
 
   /* Adjustment panel */
   #panel {
     position: fixed; left: 8px; right: 8px; z-index: 7;
-    bottom: calc(118px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
-    max-height: 56dvh; overflow-y: auto; overscroll-behavior: contain;
+    bottom: calc(var(--barH, 168px) + 8px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    max-height: min(62dvh, calc(100dvh - var(--barH, 168px) - 64px)); overflow-y: auto; overscroll-behavior: contain;
     background: rgba(7,10,26,.94); border: 1px solid rgba(150,175,255,.28);
     border-radius: 20px; padding: 14px 14px 18px;
     display: none;
@@ -72,10 +107,17 @@
   #panel.open { display: block; animation: panelIn .25s ease-out; }
   @keyframes panelIn { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
   #panel h2 { font-size: 13px; margin: 16px 0 8px; letter-spacing: .14em; color: #b9c8ff; font-weight: 700; }
-  #panel h2:first-child { margin-top: 0; }
-  #panelClose { float: right; min-height: 36px; min-width: 44px; border-radius: 999px; font-size: 13px; }
+  #panelHead {
+    position: sticky; top: -14px; z-index: 2; margin: -14px -14px 4px; padding: 14px 14px 8px;
+    background: rgba(7,10,26,.97); border-bottom: 1px solid rgba(150,175,255,.16);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    touch-action: none; cursor: grab;
+  }
+  #panelHead .ttl { font-size: 15px; font-weight: 800; letter-spacing: .08em; }
+  #panelHead .grip { display: block; width: 42px; height: 4px; border-radius: 999px; background: rgba(170,190,255,.4); margin: 0 auto 7px; }
+  #panelClose { min-height: 40px; min-width: 64px; border-radius: 999px; font-size: 13px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chip { font-size: 12.5px; padding: 6px 11px; border-radius: 999px; min-height: 36px; text-align: left; }
+  .chip { font-size: 12.5px; padding: 6px 11px; border-radius: 999px; min-height: 40px; text-align: left; }
   .chip small { display: block; font-size: 10px; opacity: .68; font-weight: 400; }
   .chip.on { background: rgba(99,102,241,.9); border-color: #c7d2fe; color: #fff; }
   .preset-group { margin: 14px 0 7px; font-size: 12.5px; font-weight: 700; color: #dbe4ff; letter-spacing: .06em; }
@@ -84,13 +126,14 @@
   .presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 7px; }
   .preset { text-align: left; border-radius: 14px; padding: 9px 11px; min-height: 52px; }
   .preset b { font-size: 14px; display: block; }
+  .preset.on { background: rgba(99,102,241,.85); border-color: #c7d2fe; color: #fff; box-shadow: 0 2px 14px rgba(99,102,241,.45); }
   .preset small { font-size: 10.5px; opacity: .7; line-height: 1.35; display: block; margin-top: 2px; }
   .sliders { display: grid; grid-template-columns: 1fr; gap: 2px 22px; }
   @media (min-width: 680px) { .sliders { grid-template-columns: 1fr 1fr; } }
-  .slider { display: grid; grid-template-columns: 108px 1fr 52px; align-items: center; gap: 8px; min-height: 40px; }
+  .slider { display: grid; grid-template-columns: 108px 1fr 52px; align-items: center; gap: 8px; min-height: 44px; }
   .slider label { font-size: 12.5px; color: #cfdaff; }
   .slider output { font-size: 11.5px; text-align: right; font-variant-numeric: tabular-nums; color: #9fb4ff; }
-  input[type="range"] { width: 100%; height: 36px; accent-color: #818cf8; margin: 0; }
+  input[type="range"] { width: 100%; height: 40px; accent-color: #818cf8; margin: 0; }
   .help { font-size: 12px; line-height: 1.75; color: rgba(220,230,255,.82); }
   .help b { color: #fff; }
   #nogl { position: fixed; inset: 0; display: none; place-items: center; padding: 24px; text-align: center; font-size: 14px; line-height: 1.8; }
@@ -103,13 +146,28 @@
 <div id="nogl"><p>WebGL isn't available on this device, so the feedback rendering can't be shown.<br>Try opening it in another browser.</p></div>
 
 <section id="panel" aria-label="Adjustment panel">
-  <button id="panelClose" type="button">Close</button>
+  <div id="panelHead">
+    <div><span class="grip"></span><span class="ttl">Adjust</span></div>
+    <button id="panelClose" type="button">Close</button>
+  </div>
 
-  <h2 id="secRes">Resolution (rendering, PNG &amp; video saving)</h2>
-  <div class="chips" id="resChips"></div>
-  <p class="help" id="resInfo"></p>
+  <h2 id="secMode">Display mode (Simple / Effects)</h2>
+  <p class="help" style="margin:0 0 8px">
+    <b>Simple</b> keeps the lines and flow clean, with no stardust, nebula, or glow.
+    <b>Effects</b> brings in the cosmic layer <b>while playing</b>; <b>pause and it gently fades down</b> (a saved PNG still bakes in the full effects look).
+    Switch any time with the buttons at the bottom.
+  </p>
+  <div class="chips" id="fxChips" aria-label="Cosmic effect breakdown"></div>
+  <div class="sliders" style="margin-top:4px">
+    <div class="slider">
+      <label for="sl-cosmic">Effect strength</label>
+      <input type="range" id="sl-cosmic" min="0.3" max="1.5" step="0.05" value="1">
+      <output id="out-cosmic">×1.00</output>
+    </div>
+  </div>
 
   <h2 id="secPreset">Presets</h2>
+  <div class="chips" id="presetFilter" aria-label="Filter presets by family" style="margin-bottom:10px"></div>
   <div id="presetGrid"></div>
 
   <h2 id="secWarp">Warp formulas (how the previous frame is distorted)</h2>
@@ -124,12 +182,17 @@
   <h2>Parameters</h2>
   <div class="sliders" id="sliderBox"></div>
 
+  <h2 id="secRes">Resolution (rendering, PNG &amp; video saving)</h2>
+  <div class="chips" id="resChips"></div>
+  <p class="help" id="resInfo"></p>
+
   <h2>Using it as wallpaper</h2>
   <p class="help">
-    <b>Save PNG</b> captures this moment as an image, and <b>Record</b> saves a WebM video (up to 60 seconds). The saved resolution matches the rendering resolution shown at the top of the screen. For a finer wallpaper save, choose <b>High</b> under <b>Resolution</b> above before saving (motion may get heavier on some devices). In <b>Standard</b>, if rendering gets heavy the resolution automatically drops a little so it doesn't freeze, and rises again when there's headroom. The numbers at the top show the current resolution and fps.
+    <b>Save PNG</b> captures this moment as an image, and <b>Record</b> saves a WebM video (up to 60 seconds). The saved resolution follows the <b>Resolution</b> setting above; for a finer wallpaper save, choose <b>High</b> before saving (motion may get heavier on some devices). In <b>Standard</b>, if rendering gets heavy the resolution automatically drops a little so it doesn't freeze, and rises again when there's headroom.
     On Android, a saved image can be set as wallpaper from your photos app. Video can be set as wallpaper with the built-in feature on some models; if not, point a video-wallpaper app at the file. This page can't set your phone's wallpaper directly.<br>
-    Presets are organized by family &mdash; <b>Lightning &amp; waveform lines / Swirls &amp; streamlines / Rays &amp; mesh / Solid color, pillars &amp; concentric rings / Mandala &amp; symmetry / Flow &amp; color dreams</b> &mdash; including the dark backgrounds with thin lines, vivid solid colors, light pillars, concentric rings, wheels, spheres, and diagonal lightning bands from the official Geiss screenshots (56 in all). If lines look thick and blurry, raise <b>Line thinness</b> in Parameters and adjust the whiteness of lightning and mesh with <b>White core</b>. <b>Drag</b> on the screen to sow seeds of light, and <b>tap</b> to spread a ripple. Turn on <b>Auto</b> and the formulas and parameters keep slowly morphing so it never gets boring.
-    Turn on <b>Mic</b> to react to ambient sound (off by default).
+    Switch <b>Simple / ✦ Effects</b> at the bottom of the screen. Simple shows the lines themselves; Effects layers stardust, nebula, glow, and shooting stars while playing. Pausing fades the effects down, but a saved PNG keeps the full effects look. The effect breakdown and strength live at the top of this panel.<br>
+    Presets are organized by family &mdash; <b>Lightning &amp; waveform lines / Swirls &amp; streamlines / Rays &amp; mesh / Solid color, pillars &amp; rings / Mandala &amp; symmetry / Flow &amp; color dreams</b> &mdash; including the families from the official Geiss screenshots (56 in all), and the family buttons filter them. If lines look thick and blurry, raise <b>Line thinness</b> in Parameters and adjust the whiteness of lightning and mesh with <b>White core</b>. <b>Drag</b> to sow seeds of light, <b>tap</b> for a ripple, and <b>double-tap</b> (or <b>Hide</b>) to hide the controls and just watch; the button at the bottom right brings them back. Turn on <b>Auto</b> and the formulas and parameters keep slowly morphing so it never gets boring.
+    Turn on <b>Mic</b> to react to ambient sound (off by default). Keyboard: Space = play/pause, R = random, A = auto, M = Simple/Effects, H = hide/show controls, F = fullscreen, S = save PNG, Esc = close panel / show controls.
   </p>
   <div class="chips">
     <button class="chip" id="btnClear" type="button">Clear &amp; redraw</button>
@@ -139,18 +202,26 @@
 <nav id="bar" aria-label="Controls">
   <div class="row-main">
     <button id="btnRandom" type="button">Random</button>
-    <button class="btn-big on" id="btnAuto" type="button">Auto<small>endless morph</small></button>
-    <button class="btn-big" id="btnPng" type="button">PNG<small>wallpaper</small></button>
-    <button class="btn-big" id="btnRec" type="button">Record<small>WebM · 60s</small></button>
+    <button class="btn-big" id="btnPause" type="button" aria-pressed="false">❚❚ Pause<small id="pauseSub">playing · cosmic ON</small></button>
+    <button class="btn-big on" id="btnAuto" type="button" aria-pressed="true">Auto<small>endless morph</small></button>
+  </div>
+  <div class="row-mode">
+    <div class="segmented" role="group" aria-label="Display mode">
+      <button id="btnModeSimple" type="button" aria-pressed="false">Simple<small>clean lines</small></button>
+      <button id="btnModeEffect" type="button" class="on" aria-pressed="true">✦ Effects<small>cosmic on play</small></button>
+    </div>
+    <button id="btnPresets" type="button" aria-expanded="false">Presets</button>
+    <button id="btnAdjust" type="button" aria-expanded="false">Formulas</button>
   </div>
   <div class="row-sub">
-    <button id="btnPresets" type="button">Presets</button>
-    <button id="btnAdjust" type="button">Formulas</button>
-    <button id="btnMic" type="button">Mic</button>
-    <button id="btnPause" type="button">Pause</button>
+    <button id="btnPng" type="button">Save PNG</button>
+    <button id="btnRec" type="button">Record</button>
+    <button id="btnMic" type="button" aria-pressed="false">Mic</button>
     <button id="btnFull" type="button">Fullscreen</button>
+    <button id="btnHideUi" type="button">Hide</button>
   </div>
 </nav>
+<button id="showUi" type="button" aria-label="Show controls">⋯</button>
 
 <script>
 "use strict";
@@ -377,7 +448,7 @@ var PRESETS = [
 ];
 
 /* ---------- State ---------- */
-var cur = Object.assign({}, DEFAULTS);   // current values (morph smoothly)
+var cur = Object.assign({}, DEFAULTS);   // current values (eased toward targets)
 var tgt = Object.assign({}, DEFAULTS);   // target values
 var warpA = 0, warpB = 0, warpMix = 1;   // formula crossfade
 var srcA = 0, srcB = 0, srcMix = 1;
@@ -389,10 +460,37 @@ var simTime = 0;
 var touch = { x: 0, y: 0, strength: 0, down: false };
 var burst = { x: 0, y: 0, age: 99 };
 var audio = { on: false, level: 0, bass: 0, ctx: null, analyser: null, stream: null, data: null };
+/* Display mode: simple = the lines themselves / effect = cosmic layer while
+   playing (stardust, nebula, glow, shooting stars). The cosmic layer is display
+   post-processing, so switching never breaks the feedback picture. While paused,
+   even in effect mode cosmicLevel eases down to 15%. */
+var mode = "effect";
+var cosmicLevel = 0, cosmicStrength = 1, displayTime = 0;
+var fx = { stars: true, nebula: true, glow: true, meteor: true };
+var captureCosmic = null, capturing = false, pausedDirty = true;
+var reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+if (reduceMotion) auto = false;
+function cosmicGoal(){
+  if (mode !== "effect") return 0;
+  return (paused ? 0.15 : 1) * cosmicStrength;
+}
+function easeCosmic(dt){
+  var goal = cosmicGoal();
+  cosmicLevel += (goal - cosmicLevel) * (1 - Math.exp(-dt * 2.4));
+  if (Math.abs(goal - cosmicLevel) < 0.002) cosmicLevel = goal;
+}
 
 function $(id){ return document.getElementById(id); }
 var toastTimer = 0;
+var statusWakeTimer = 0;
+function wakeStatus(){
+  var el = $("status"); if (!el) return;
+  el.classList.add("awake");
+  clearTimeout(statusWakeTimer);
+  statusWakeTimer = setTimeout(function(){ el.classList.remove("awake"); }, 4200);
+}
 function toast(msg){
+  wakeStatus();
   var el = $("toast"); el.textContent = msg; el.classList.add("show");
   clearTimeout(toastTimer); toastTimer = setTimeout(function(){ el.classList.remove("show"); }, 2600);
 }
@@ -401,8 +499,8 @@ function pick(arr){ return arr[Math.floor(Math.random() * arr.length)]; }
 
 /* ---------- WebGL ---------- */
 var canvas = $("gl");
-/* preserveDrawingBuffer forces a copy every frame and is heavy on phones, so it stays off.
-   PNG saving calls toBlob in the same task right after display(), which is fine. */
+/* No preserveDrawingBuffer: it forces a copy every frame and slows phones down.
+   PNG save calls toBlob in the same task right after display(), so it's fine. */
 var gl = canvas.getContext("webgl", { preserveDrawingBuffer: false, antialias: false, alpha: false, powerPreference: "high-performance" })
       || canvas.getContext("experimental-webgl");
 if (!gl) { $("nogl").style.display = "grid"; $("status").textContent = "WebGL not supported"; throw new Error("no webgl"); }
@@ -417,7 +515,7 @@ var FRAG_FEEDBACK = [
 "uniform vec2 uRes;",
 "uniform float uTime, uFrame, uZoom, uRot, uWarp, uDecay, uHue, uSpread, uHueCycle;",
 "uniform float uSym, uSrcSize, uSrcPower, uSat, uDrift, uAudio, uBass, uLine, uWhite;",
-"uniform float uWarpA, uWarpB, uWarpMix, uSrcA, uSrcB, uSrcMix;",
+"uniform float uWarpA, uWarpB, uWarpMix, uSrcA, uSrcB, uSrcMix, uCosmic;",
 "uniform vec4 uTouch;",   /* xy: position (p space) z: strength w: ripple age */
 "uniform vec3 uBurst;",   /* xy: position z: age */
 "const float PI = 3.14159265;",
@@ -439,7 +537,7 @@ var FRAG_FEEDBACK = [
 "                0.299-0.300*c+1.250*s, 0.587-0.588*c-1.050*s, 0.114+0.886*c-0.203*s);",
 "  return col * m;",
 "}",
-/* --- Warp formulas: distort the previous-frame lookup position p --- */
+/* --- Warp formulas: distort p, where the previous frame is sampled --- */
 "vec2 twistAround(vec2 p, vec2 c, float w){",
 "  vec2 d = p - c; float r = length(d);",
 "  float a = atan(d.y, d.x) + w * 0.028 / (r + 0.14);",
@@ -520,7 +618,7 @@ var FRAG_FEEDBACK = [
 "    return vec2(cos(aa2), sin(aa2)) * r * (1.0 - w * 0.034 * bulge);",
 "  }",
 "}",
-/* --- Light sources: vec2(brightness, color position) --- */
+/* --- Light sources: vec3(glow, color position, white core) --- */
 "vec3 sourceGlow(vec2 p, float mode){",
 "  float r = length(p); float a = atan(p.y, p.x);",
 "  float n = max(uSym, 2.0); float sz = uSrcSize; float g = 0.0; float cx = r * 1.6; float wh = 0.0;",
@@ -632,7 +730,7 @@ var FRAG_FEEDBACK = [
 "    g *= smoothstep(0.72, 0.20, r) * smoothstep(0.012, 0.07, r);",
 "    cx = r * 1.8;",
 "    wh = 0.42;",
-"  } else if (mode < 14.5) {",               /* Horizon waveform (two lines) */
+"  } else if (mode < 14.5) {",               /* Horizon waveform (top & bottom) */
 "    float x = p.x * 2.4 / sz;",
 "    float wave = (0.028 * sin(x * 5.0 + uTime * 1.5) + 0.016 * sin(x * 12.0 - uTime * 2.3)",
 "                + 0.007 * sin(x * 29.0 + uTime * 3.8)) * sz;",
@@ -753,7 +851,7 @@ var FRAG_FEEDBACK = [
 "  float aspect = uRes.x / uRes.y;",
 "  vec2 center = uDrift * 0.11 * vec2(sin(uTime * 0.23), cos(uTime * 0.187));",
 "  vec2 p = vec2((vUv.x - 0.5) * aspect, vUv.y - 0.5) - center;",
-"  /* Previous-frame lookup: formula warp -> rotation -> zoom */",
+"  /* Sample previous frame: formula warp -> rotation -> zoom */",
 "  vec2 q = warpP(p, uWarpA);",
 "  if (uWarpMix > 0.001) q = mix(q, warpP(p, uWarpB), uWarpMix);",
 "  q = rot2(-uRot * uFrame) * q / pow(uZoom, uFrame);",
@@ -762,7 +860,7 @@ var FRAG_FEEDBACK = [
 "  col *= pow(uDecay, uFrame);",
 "  col = hueRotate(col, uHueCycle * uFrame);",
 "  float luma = dot(col, vec3(0.299, 0.587, 0.114));",
-"  col = mix(vec3(luma), col, 1.0 + 0.018 * uFrame);",
+"  col = mix(vec3(luma), col, 1.0 + mix(0.005, 0.018, clamp(uCosmic, 0.0, 1.0)) * uFrame);",
 "  col = max(col - (0.0016 + hash(vUv * uRes + fract(uTime)) * 0.0022) * uFrame, 0.0);",
 "  /* Pour in the source (balanced against decay) */",
 "  vec3 sg = sourceGlow(p, uSrcA);",
@@ -770,9 +868,9 @@ var FRAG_FEEDBACK = [
 "  float inject = uSrcPower * (1.0 - uDecay) * 5.4 * (0.75 + uAudio * 1.1) * uFrame;",
 "  vec3 srcCol = mix(palette(sg.y), vec3(1.0), clamp(sg.z * uWhite, 0.0, 1.0));",
 "  col += srcCol * sg.x * inject;",
-"  /* Faint nebula core at the center so it never goes hollow black */",
+"  /* Nebula core at the center only with effects (Simple keeps just the lines) */",
 "  col += palette(0.35 + uTime * 0.02) * exp(-pow(length(p) / 0.085, 2.0))",
-"         * (1.0 - uDecay) * 0.26 * uSrcPower * uFrame;",
+"         * (1.0 - uDecay) * 0.26 * uSrcPower * uFrame * clamp(uCosmic, 0.0, 1.0);",
 "  /* Fingertip seed of light */",
 "  if (uTouch.z > 0.001) {",
 "    float d = length(p - uTouch.xy);",
@@ -793,18 +891,97 @@ var FRAG_DISPLAY = [
 "varying vec2 vUv;",
 "uniform sampler2D uTex;",
 "uniform vec2 uRes;",
+"uniform float uTime, uCosmic, uHue, uSpread;",
+"uniform vec4 uFx;",   /* x: stardust y: nebula z: glow w: shooting stars */
+"float hashD(vec2 p){ vec2 q = fract(p * vec2(123.34, 456.21)); q += dot(q, q + 45.32); return fract(q.x * q.y); }",
+"vec3 hsv2rgbD(vec3 c){",
+"  vec3 p = abs(fract(c.xxx + vec3(0.0, 2.0/3.0, 1.0/3.0)) * 6.0 - 3.0);",
+"  return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y);",
+"}",
+"vec3 paletteD(float x){",
+"  float h = mod(uHue + x * uSpread, 360.0) / 360.0;",
+"  return hsv2rgbD(vec3(h, 0.78, 1.0));",
+"}",
+/* One stardust layer: one twinkling star per lattice cell */
+"vec3 starLayer(vec2 p, float scale, float bright){",
+"  vec2 gp = p * scale;",
+"  vec2 id = floor(gp); vec2 gv = fract(gp) - 0.5;",
+"  float h = hashD(id);",
+"  vec2 off = (vec2(hashD(id + 7.1), hashD(id + 3.7)) - 0.5) * 0.72;",
+"  vec2 d = gv - off;",
+"  float tw = 0.45 + 0.55 * pow(0.5 + 0.5 * sin(uTime * (1.4 + h * 2.2) + h * 43.0), 2.0);",
+"  float core = exp(-dot(d, d) / 0.0045);",
+"  float spark = exp(-abs(d.x) / 0.012) * exp(-abs(d.y) / 0.16)",
+"              + exp(-abs(d.y) / 0.012) * exp(-abs(d.x) / 0.16);",
+"  float star = (core + spark * 0.30 * step(0.86, h)) * tw * step(0.58, h) * bright;",
+"  vec3 tint = mix(vec3(1.0), paletteD(h * 1.3), 0.45);",
+"  return tint * star;",
+"}",
+/* Shooting star: one diagonal streak about every 11 seconds */
+"float meteor(vec2 p){",
+"  float ph = fract(uTime / 11.0 + 0.37);",
+"  float act = ph / 0.085;",
+"  if (act > 1.0) return 0.0;",
+"  vec2 dir = normalize(vec2(1.0, -0.42));",
+"  vec2 head = vec2(-0.85, 0.52) + dir * act * 2.1;",
+"  vec2 d = p - head;",
+"  float along = dot(d, -dir);",
+"  float perp = abs(dot(d, vec2(-dir.y, dir.x)));",
+"  float trail = exp(-pow(perp / 0.0032, 2.0)) * exp(-max(along, 0.0) * 10.0) * step(0.0, along);",
+"  float headGlow = exp(-dot(d, d) / 0.00045);",
+"  float fade = sin(act * 3.14159265);",
+"  return (trail * 0.85 + headGlow) * fade;",
+"}",
 "void main(){",
+"  float c = clamp(uCosmic, 0.0, 1.0);",
+"  float cOver = max(uCosmic - 1.0, 0.0);",
+"  float aspect = uRes.x / uRes.y;",
+"  vec2 p = vec2((vUv.x - 0.5) * aspect, vUv.y - 0.5);",
 "  vec3 col = texture2D(uTex, vUv).rgb;",
+"  if (c > 0.001) {",   /* Effects: a whisper of chromatic aberration for a lens feel */
+"    vec2 ca = (vUv - 0.5) * 0.0038 * c;",
+"    col.r = mix(col.r, texture2D(uTex, vUv + ca).r, 0.65);",
+"    col.b = mix(col.b, texture2D(uTex, vUv - ca).b, 0.65);",
+"  }",
 "  vec2 px = 3.5 / uRes;",
-"  vec3 bloom = vec3(0.0);",
-"  bloom += texture2D(uTex, vUv + vec2( px.x, 0.0)).rgb;",
-"  bloom += texture2D(uTex, vUv + vec2(-px.x, 0.0)).rgb;",
-"  bloom += texture2D(uTex, vUv + vec2(0.0,  px.y)).rgb;",
-"  bloom += texture2D(uTex, vUv + vec2(0.0, -px.y)).rgb;",
-"  vec3 blur = bloom * 0.25;",
-"  col += blur * 0.10 + (col - blur) * 0.68;",
-"  col = col / (col + 0.52) * 1.38;",          /* Soft tone map */
-"  float vig = 1.0 - 0.32 * pow(length(vUv - 0.5) * 1.35, 2.0);",
+"  vec3 blur = (texture2D(uTex, vUv + vec2( px.x, 0.0)).rgb",
+"             + texture2D(uTex, vUv + vec2(-px.x, 0.0)).rgb",
+"             + texture2D(uTex, vUv + vec2(0.0,  px.y)).rgb",
+"             + texture2D(uTex, vUv + vec2(0.0, -px.y)).rgb) * 0.25;",
+"  float lum = dot(col, vec3(0.299, 0.587, 0.114));",
+"  if (c > 0.001 && uFx.y > 0.5) {",   /* Nebula: colored clouds only in the dark areas */
+"    float t = uTime * 0.016;",
+"    float n1 = 0.5 + 0.5 * sin(p.x * 3.0 + 2.3 * sin(p.y * 2.2 - t * 2.0) + t * 3.0);",
+"    float n2 = 0.5 + 0.5 * sin(p.y * 3.8 - 2.0 * sin(p.x * 2.6 + t * 1.6) - t * 2.2);",
+"    float neb = pow(n1 * n2, 2.1);",
+"    float dark = 1.0 - clamp(lum * 1.7, 0.0, 1.0);",
+"    col += paletteD(0.12 + neb * 0.85) * neb * 0.17 * c * dark;",
+"    col += paletteD(0.72) * pow(n2, 3.0) * 0.05 * c * dark;",
+"  }",
+"  /* Glow is effects-only; Simple gets just a light sharpen so lines stay clean */",
+"  float glowAmt = (0.15 * c + 0.20 * cOver) * uFx.z;",
+"  if (glowAmt > 0.001) {",
+"    vec2 px2 = 10.0 / uRes;",
+"    vec3 blur2 = (texture2D(uTex, vUv + vec2( px2.x,  px2.y)).rgb",
+"                + texture2D(uTex, vUv + vec2(-px2.x,  px2.y)).rgb",
+"                + texture2D(uTex, vUv + vec2( px2.x, -px2.y)).rgb",
+"                + texture2D(uTex, vUv + vec2(-px2.x, -px2.y)).rgb) * 0.25;",
+"    col += blur * glowAmt + blur2 * glowAmt * 1.15;",
+"  }",
+"  col += (col - blur) * mix(0.30, 0.60, c);",
+"  col = col / (col + mix(0.62, 0.52, c)) * mix(1.28, 1.38, c);",  /* Soft tone map */
+"  float lum2 = dot(col, vec3(0.299, 0.587, 0.114));",
+"  col = mix(vec3(lum2), col, 1.0 + 0.16 * c);",
+"  if (c > 0.001) {",
+"    float dark2 = 1.0 - clamp(lum2 * 1.9, 0.0, 1.0);",
+"    if (uFx.x > 0.5) {",   /* Two stardust layers (never over bright lines) */
+"      vec2 drift = vec2(uTime * 0.004, uTime * 0.0016);",
+"      col += starLayer(p + drift, 34.0, 0.75) * c * dark2;",
+"      col += starLayer(p - drift * 0.6 + 4.7, 78.0, 0.5) * c * dark2;",
+"    }",
+"    if (uFx.w > 0.5) col += vec3(0.85, 0.92, 1.0) * meteor(p) * c * (0.35 + 0.65 * dark2);",
+"  }",
+"  float vig = 1.0 - mix(0.07, 0.34, c) * pow(length(vUv - 0.5) * 1.35, 2.0);",
 "  gl_FragColor = vec4(clamp(col * vig, 0.0, 1.0), 1.0);",
 "}"
 ].join("\n");
@@ -841,9 +1018,9 @@ function setupGLResources(){
 }
 setupGLResources();
 
-/* The GPU can drop rendering (context loss).
-preventDefault, wait for restore, then rebuild every resource and redraw.
-Without this the screen freezes forever. */
+/* The GPU can drop rendering (context loss). preventDefault, wait for
+   restore, then rebuild every resource and redraw; without this the
+   screen would freeze forever. */
 var contextLost = false;
 canvas.addEventListener("webglcontextlost", function(e){
   e.preventDefault();
@@ -876,7 +1053,7 @@ function makeTarget(w, h){
 var targets = [null, null], curTarget = 0, W = 2, H = 2;
 
 var perfScale = 1; /* Auto-lower resolution on heavy devices (Standard mode only) */
-/* Low-memory / few-core devices start a bit lighter and recover if there's headroom */
+/* Low-memory / few-core devices start a bit lighter and recover if there is headroom */
 if ((navigator.deviceMemory && navigator.deviceMemory <= 4) ||
     (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4)) perfScale = 0.72;
 var RES_MODES = [
@@ -903,7 +1080,7 @@ function resize(force){
   scale = Math.max(scale, 0.5);
   var w = Math.max(2, Math.round(cssW * scale)), h = Math.max(2, Math.round(cssH * scale));
   if (w === W && h === H && targets[0]) { updateResInfo(); return; }
-  /* Don't rebuild for URL-bar-sized changes (each realloc freezes a moment) */
+  /* Do not rebuild for URL-bar-sized changes (each realloc freezes a moment) */
   if (!force && targets[0] && Math.abs(w - W) < W * 0.10 && Math.abs(h - H) < H * 0.10) {
     updateResInfo(); return;
   }
@@ -935,7 +1112,14 @@ function updateResInfo(){
     RES_MODES[resMode].name + "). PNG and video are saved at this resolution too.";
 }
 var resizeTimer = 0;
-window.addEventListener("resize", function(){ clearTimeout(resizeTimer); resizeTimer = setTimeout(resize, 180); });
+function syncBarHeight(){
+  var bar = $("bar");
+  if (bar) document.documentElement.style.setProperty("--barH", bar.offsetHeight + "px");
+}
+window.addEventListener("resize", function(){
+  syncBarHeight();
+  clearTimeout(resizeTimer); resizeTimer = setTimeout(resize, 180);
+});
 
 function drawQuad(pr){
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -973,6 +1157,7 @@ function step(frameScale){
   gl.uniform1f(u.uWhite, cur.white);
   gl.uniform1f(u.uWarpA, warpA); gl.uniform1f(u.uWarpB, warpB); gl.uniform1f(u.uWarpMix, warpMix);
   gl.uniform1f(u.uSrcA, srcA); gl.uniform1f(u.uSrcB, srcB); gl.uniform1f(u.uSrcMix, srcMix);
+  gl.uniform1f(u.uCosmic, captureCosmic !== null ? captureCosmic : cosmicLevel);
   gl.uniform4f(u.uTouch, touch.x, touch.y, touch.strength, 0);
   gl.uniform3f(u.uBurst, burst.x, burst.y, burst.age);
   drawQuad(progFeed);
@@ -985,10 +1170,15 @@ function display(){
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, targets[curTarget].tex);
   gl.uniform1i(progDisp.uni.uTex, 0);
   gl.uniform2f(progDisp.uni.uRes, W, H);
+  gl.uniform1f(progDisp.uni.uTime, displayTime);
+  gl.uniform1f(progDisp.uni.uCosmic, captureCosmic !== null ? captureCosmic : cosmicLevel);
+  gl.uniform1f(progDisp.uni.uHue, cur.hue);
+  gl.uniform1f(progDisp.uni.uSpread, cur.spread);
+  gl.uniform4f(progDisp.uni.uFx, fx.stars ? 1 : 0, fx.nebula ? 1 : 0, fx.glow ? 1 : 0, fx.meteor ? 1 : 0);
   drawQuad(progDisp);
 }
-/* Pre-roll so the first screen is already rich.
-Doing it all at once freezes for hundreds of ms to seconds at high res, so spread it over frames. */
+/* Pre-roll so the first screen is already rich. Running it all at once
+   would freeze high resolutions for hundreds of ms, so spread it out. */
 var prerollRemaining = 0;
 function preroll(frames){ prerollRemaining += frames; }
 function runPrerollChunk(){
@@ -1001,11 +1191,11 @@ function clearCanvas(){
   targets = [makeTarget(W, H), makeTarget(W, H)]; curTarget = 0; preroll(isSoftwareGL ? 24 : 54);
 }
 
-/* ---------- Transitions / apply ---------- */
+/* ---------- Transitions / applying ---------- */
 function setWarp(mode){
   if (mode === warpB) return;
   if (warpMix >= 1) { warpA = warpB; warpMix = 0; }
-  /* Mid-transition keep A and swap only the destination so the picture doesn't jump */
+  /* Mid-transition keep A and only swap the destination, so the picture never jumps */
   warpB = mode;
   refreshChips();
 }
@@ -1055,11 +1245,11 @@ function goRandom(rate, quiet){
     applyParams(randomParams(), rate);
     refreshChips();
   }
-  if (!quiet) toast(label + " | " + WARPS[warpB].name + " × " + SOURCES[srcB].name);
+  if (!quiet) toast(label + " ｜ " + WARPS[warpB].name + " × " + SOURCES[srcB].name);
   updateStatus();
 }
 
-/* ---------- UI build ---------- */
+/* ---------- UI construction ---------- */
 var warpChipEls = [], srcChipEls = [], palChipEls = [], resChipEls = [];
 function buildChips(boxId, items, store, onTap){
   var box = $(boxId);
@@ -1094,6 +1284,7 @@ buildChips("palChips", PALETTES, palChipEls, function(i){
 });
 
 var presetGrid = $("presetGrid");
+var presetButtons = [], presetSections = [];
 PRESET_GROUPS.forEach(function(group){
   var head = document.createElement("div");
   head.className = "preset-group";
@@ -1111,9 +1302,62 @@ PRESET_GROUPS.forEach(function(group){
     b.appendChild(bold); b.appendChild(small);
     b.addEventListener("click", function(){ applyPreset(preset, 2.5); toast(preset.name); });
     grid.appendChild(b);
+    presetButtons.push({ el: b, preset: preset });
   });
   presetGrid.appendChild(grid);
+  presetSections.push({ cat: group[0], head: head, grid: grid });
 });
+/* Family filter: makes the 56 presets easier to browse */
+(function buildPresetFilter(){
+  var box = $("presetFilter");
+  var items = [{ cat: "all", name: "All " + PRESETS.length }].concat(
+    PRESET_GROUPS.map(function(g){
+      var n = PRESETS.filter(function(pr){ return pr.cat === g[0]; }).length;
+      return { cat: g[0], name: g[1] + " " + n };
+    }));
+  items.forEach(function(item, i){
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "chip" + (i === 0 ? " on" : "");
+    b.textContent = item.name;
+    b.setAttribute("aria-pressed", i === 0 ? "true" : "false");
+    b.addEventListener("click", function(){
+      Array.prototype.forEach.call(box.children, function(el){
+        el.classList.remove("on"); el.setAttribute("aria-pressed", "false");
+      });
+      b.classList.add("on"); b.setAttribute("aria-pressed", "true");
+      presetSections.forEach(function(sec){
+        var show = item.cat === "all" || sec.cat === item.cat;
+        sec.head.style.display = show ? "" : "none";
+        sec.grid.style.display = show ? "" : "none";
+      });
+    });
+    box.appendChild(b);
+  });
+})();
+/* Cosmic effect breakdown toggles + strength */
+(function buildFxControls(){
+  var box = $("fxChips");
+  [["stars", "Stardust"], ["nebula", "Nebula"], ["glow", "Glow"], ["meteor", "Shooting stars"]].forEach(function(item){
+    var key = item[0];
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "chip on"; b.textContent = item[1];
+    b.setAttribute("aria-pressed", "true");
+    b.addEventListener("click", function(){
+      fx[key] = !fx[key];
+      b.classList.toggle("on", fx[key]);
+      b.setAttribute("aria-pressed", fx[key] ? "true" : "false");
+      pausedDirty = true;
+      if (fx[key] && mode !== "effect") toast(item[1] + " applies in ✦ Effects mode");
+    });
+    box.appendChild(b);
+  });
+  var slider = $("sl-cosmic"), out = $("out-cosmic");
+  slider.addEventListener("input", function(){
+    cosmicStrength = parseFloat(slider.value);
+    out.textContent = "×" + cosmicStrength.toFixed(2);
+    pausedDirty = true;
+  });
+})();
 
 var sliderEls = {};
 (function buildSliders(){
@@ -1157,41 +1401,123 @@ function refreshChips(){
 var fpsShown = 0, recStartedAt = 0, recording = false;
 function updateStatus(){
   var narrow = window.innerWidth < 560;
+  var modeLabel = mode === "effect" ? "✦ Effects" : "Simple";
   var parts = narrow
-    ? [label, WARPS[warpB].name, SOURCES[srcB].name]
-    : [label, WARPS[warpB].name + " " + WARPS[warpB].formula, SOURCES[srcB].name];
+    ? [label, modeLabel]
+    : [label, WARPS[warpB].name + " × " + SOURCES[srcB].name, modeLabel];
   if (auto) parts.push("Auto ON");
   if (audio.on) parts.push("Mic ON");
   if (paused) parts.push("Paused");
-  parts.push(W + "×" + H);
-  if (fpsShown) parts.push(fpsShown + "fps");
+  if (fpsShown && !paused) parts.push(fpsShown + "fps");
   var html = parts.map(function(s){
-    return '<span style="white-space:nowrap">' +
-      s.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</span>";
-  }).join(" | ");
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  }).join(" ｜ ");
   if (recording){
     var sec = Math.floor((performance.now() - recStartedAt) / 1000);
-    html = '<span class="rec">● Recording ' + sec + 's</span> | ' + html;
+    html = '<span class="rec">● Recording ' + sec + 's</span> ｜ ' + html;
   }
   $("status").innerHTML = html;
+  if (typeof presetButtons !== "undefined"){
+    presetButtons.forEach(function(pb){ pb.el.classList.toggle("on", pb.preset.name === label); });
+  }
 }
 
 /* ---------- Panel open/close ---------- */
 var panel = $("panel");
+var panelSection = null;
+function syncPanelButtons(){
+  var open = panel.classList.contains("open");
+  $("btnPresets").setAttribute("aria-expanded", open && panelSection === "secPreset" ? "true" : "false");
+  $("btnAdjust").setAttribute("aria-expanded", open && panelSection !== "secPreset" ? "true" : "false");
+  $("btnPresets").classList.toggle("on", open && panelSection === "secPreset");
+  $("btnAdjust").classList.toggle("on", open && panelSection !== "secPreset");
+}
 function openPanel(sectionId){
   panel.classList.add("open");
+  panelSection = sectionId;
+  syncPanelButtons();
   if (sectionId){
     var el = $(sectionId);
-    setTimeout(function(){ panel.scrollTop = Math.max(0, el.offsetTop - 14); }, 30);
+    setTimeout(function(){ panel.scrollTop = Math.max(0, el.offsetTop - 64); }, 30);
   }
 }
-$("btnPresets").addEventListener("click", function(){
-  panel.classList.contains("open") ? panel.classList.remove("open") : openPanel("secPreset");
+function closePanel(){
+  panel.classList.remove("open");
+  panelSection = null;
+  syncPanelButtons();
+}
+function togglePanel(sectionId){
+  if (panel.classList.contains("open") && panelSection === sectionId) closePanel();
+  else openPanel(sectionId);
+}
+$("btnPresets").addEventListener("click", function(){ togglePanel("secPreset"); });
+$("btnAdjust").addEventListener("click", function(){ togglePanel("secMode"); });
+$("panelClose").addEventListener("click", closePanel);
+/* Swipe the panel header down to close */
+(function panelSwipe(){
+  var head = $("panelHead"), startY = null;
+  head.addEventListener("pointerdown", function(e){ startY = e.clientY; });
+  head.addEventListener("pointermove", function(e){
+    if (startY !== null && e.clientY - startY > 46){ startY = null; closePanel(); }
+  });
+  head.addEventListener("pointerup", function(){ startY = null; });
+  head.addEventListener("pointercancel", function(){ startY = null; });
+})();
+
+/* ---- Display mode switching ---- */
+function syncModeButtons(){
+  var simple = mode === "simple";
+  $("btnModeSimple").classList.toggle("on", simple);
+  $("btnModeEffect").classList.toggle("on", !simple);
+  $("btnModeSimple").setAttribute("aria-pressed", simple ? "true" : "false");
+  $("btnModeEffect").setAttribute("aria-pressed", simple ? "false" : "true");
+  syncPauseButton();
+}
+function setMode(next, quiet){
+  if (mode === next) return;
+  mode = next;
+  pausedDirty = true;
+  syncModeButtons();
+  updateStatus();
+  if (!quiet){
+    if (mode === "simple") toast("Simple: just the lines, no stardust or glow");
+    else toast(paused ? "✦ Effects: press play for the cosmic layer" : "✦ Effects: stardust, nebula & glow ON");
+  }
+}
+$("btnModeSimple").addEventListener("click", function(){ setMode("simple"); });
+$("btnModeEffect").addEventListener("click", function(){ setMode("effect"); });
+
+/* ---- Play/pause (make the effect link visible) ---- */
+function syncPauseButton(){
+  var btn = $("btnPause"), sub = $("pauseSub");
+  btn.setAttribute("aria-pressed", paused ? "true" : "false");
+  btn.classList.toggle("on", paused);
+  if (paused){
+    btn.firstChild.textContent = "▶ Play";
+    sub.textContent = mode === "effect" ? "paused · effects low" : "paused · simple";
+  } else {
+    btn.firstChild.textContent = "❚❚ Pause";
+    sub.textContent = mode === "effect" ? "playing · cosmic ON" : "playing · simple";
+  }
+}
+function setPaused(next){
+  paused = next;
+  pausedDirty = true;
+  syncPauseButton();
+  updateStatus();
+  wakeStatus();
+}
+
+/* ---- Hide the controls and just watch ---- */
+function setUiHidden(hidden){
+  document.body.classList.toggle("ui-hidden", hidden);
+  if (hidden) closePanel();
+}
+$("btnHideUi").addEventListener("click", function(){
+  setUiHidden(true);
+  toast("Double-tap or the bottom-right button brings controls back");
 });
-$("btnAdjust").addEventListener("click", function(){
-  panel.classList.contains("open") ? panel.classList.remove("open") : openPanel("secWarp");
-});
-$("panelClose").addEventListener("click", function(){ panel.classList.remove("open"); });
+$("showUi").addEventListener("click", function(){ setUiHidden(false); wakeStatus(); });
 $("btnClear").addEventListener("click", function(){ clearCanvas(); toast("Redrawn"); });
 
 /* ---------- Lead buttons ---------- */
@@ -1202,15 +1528,14 @@ $("btnRandom").addEventListener("click", function(){
 $("btnAuto").addEventListener("click", function(){
   auto = !auto;
   this.classList.toggle("on", auto);
+  this.setAttribute("aria-pressed", auto ? "true" : "false");
   if (auto){ nextAutoAt = performance.now() + rand(9000, 14000); toast("Auto mode: formulas and parameters keep morphing"); }
   else toast("Auto mode off");
   updateStatus();
 });
 $("btnPause").addEventListener("click", function(){
-  paused = !paused;
-  this.textContent = paused ? "Play" : "Pause";
-  this.classList.toggle("on", paused);
-  updateStatus();
+  setPaused(!paused);
+  if (paused && mode === "effect") toast("Paused: cosmic effects fade down (PNG still saves with effects)");
 });
 $("btnFull").addEventListener("click", function(){
   if (document.fullscreenElement) document.exitFullscreen();
@@ -1229,9 +1554,13 @@ function download(blob, name){
   setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 4000);
 }
 $("btnPng").addEventListener("click", function(){
+  /* Even if pause has faded the effects, bake the saved image in the selected mode look */
+  capturing = true;
+  captureCosmic = mode === "effect" ? cosmicStrength : 0;
   display();
   canvas.toBlob(function(blob){
-    if (blob){ download(blob, "trippy-space-wallpaper-" + stamp() + ".png"); toast("PNG saved (" + W + "×" + H + "). Set it as wallpaper from your photos app"); }
+    captureCosmic = null; capturing = false; pausedDirty = true;
+    if (blob){ download(blob, "trippy-space-wallpaper-" + stamp() + ".png"); toast("PNG saved (" + W + "×" + H + " · " + (mode === "effect" ? "✦ Effects" : "Simple") + "). Set it as wallpaper from your photos app"); }
     else toast("PNG save failed");
   }, "image/png");
 });
@@ -1240,6 +1569,7 @@ $("btnPng").addEventListener("click", function(){
 var recorder = null, recChunks = [], recTimer = 0;
 $("btnRec").addEventListener("click", function(){
   if (recording){ stopRec(); return; }
+  if (paused){ setPaused(false); toast("Resumed playback for recording"); }
   if (!canvas.captureStream || typeof MediaRecorder === "undefined"){
     toast("Video recording isn't available in this browser"); return;
   }
@@ -1260,7 +1590,7 @@ $("btnRec").addEventListener("click", function(){
   recorder.start(250);
   recording = true; recStartedAt = performance.now();
   this.classList.add("recording");
-  this.innerHTML = "Stop<small>tap to save</small>";
+  this.textContent = "● Stop";
   recTimer = setTimeout(stopRec, 60000);
   toast("Recording… press again to save (max 60s)");
   updateStatus();
@@ -1270,7 +1600,7 @@ function stopRec(){
   recording = false; clearTimeout(recTimer);
   var btn = $("btnRec");
   btn.classList.remove("recording");
-  btn.innerHTML = "Record<small>WebM · 60s</small>";
+  btn.textContent = "Record";
   if (recorder && recorder.state !== "inactive") recorder.stop();
   updateStatus();
 }
@@ -1282,7 +1612,7 @@ $("btnMic").addEventListener("click", function(){
     audio.on = false; audio.level = 0; audio.bass = 0;
     if (audio.stream) audio.stream.getTracks().forEach(function(t){ t.stop(); });
     if (audio.ctx) audio.ctx.close();
-    btn.classList.remove("on"); btn.textContent = "Mic";
+    btn.classList.remove("on"); btn.textContent = "Mic"; btn.setAttribute("aria-pressed", "false");
     toast("Mic off"); updateStatus();
     return;
   }
@@ -1298,7 +1628,7 @@ $("btnMic").addEventListener("click", function(){
     audio.data = new Uint8Array(audio.analyser.frequencyBinCount);
     srcNode.connect(audio.analyser);
     audio.on = true;
-    btn.classList.add("on"); btn.textContent = "Mic ON";
+    btn.classList.add("on"); btn.textContent = "Mic ON"; btn.setAttribute("aria-pressed", "true");
     toast("Mic on: the light pulses with the sound");
     updateStatus();
   }).catch(function(){
@@ -1325,8 +1655,9 @@ function pointerToP(e){
     y: 0.5 - e.clientY / window.innerHeight
   };
 }
-var downAt = 0, downPos = null;
+var downAt = 0, downPos = null, lastTapAt = 0, lastTapPos = null;
 canvas.addEventListener("pointerdown", function(e){
+  wakeStatus();
   var p = pointerToP(e);
   touch.x = p.x; touch.y = p.y; touch.down = true; touch.strength = 1;
   downAt = performance.now(); downPos = { x: e.clientX, y: e.clientY };
@@ -1342,8 +1673,19 @@ function pointerEnd(e){
   touch.down = false;
   var moved = downPos ? Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) : 99;
   if (performance.now() - downAt < 260 && moved < 14){
-    var p = pointerToP(e);
-    burst.x = p.x; burst.y = p.y; burst.age = 0;
+    var now = performance.now();
+    var isDouble = lastTapPos && now - lastTapAt < 380 &&
+      Math.hypot(e.clientX - lastTapPos.x, e.clientY - lastTapPos.y) < 44;
+    if (isDouble){
+      lastTapAt = 0; lastTapPos = null;
+      var hidden = !document.body.classList.contains("ui-hidden");
+      setUiHidden(hidden);
+      if (hidden) toast("Double-tap or the bottom-right button brings controls back");
+    } else {
+      lastTapAt = now; lastTapPos = { x: e.clientX, y: e.clientY };
+      var p = pointerToP(e);
+      burst.x = p.x; burst.y = p.y; burst.age = 0;
+    }
   }
 }
 canvas.addEventListener("pointerup", pointerEnd);
@@ -1357,6 +1699,10 @@ window.addEventListener("keydown", function(e){
   else if (k === "r") $("btnRandom").click();
   else if (k === "a") $("btnAuto").click();
   else if (k === "s") $("btnPng").click();
+  else if (k === "m") setMode(mode === "effect" ? "simple" : "effect");
+  else if (k === "h") setUiHidden(!document.body.classList.contains("ui-hidden"));
+  else if (k === "f") $("btnFull").click();
+  else if (k === "escape"){ closePanel(); setUiHidden(false); }
 });
 
 /* ---------- Main loop ---------- */
@@ -1364,8 +1710,8 @@ var lastT = performance.now(), fpsCount = 0, fpsAt = performance.now();
 var perfWindowStart = performance.now(), perfWindowFrames = 0;
 var perfCooldownUntil = 0, perfGoodWindows = 0;
 document.addEventListener("visibilitychange", function(){
-  /* rAF stops while away. Reset measurement on return so it isn't
-misjudged as "heavy" and resolution dropped. */
+  /* rAF stops while the page is hidden; reset the measurements on return
+     so it is not misjudged as "heavy" and resolution dropped. */
   lastT = performance.now(); fpsAt = performance.now(); fpsCount = 0;
   perfWindowStart = performance.now(); perfWindowFrames = 0;
 });
@@ -1380,15 +1726,26 @@ function animate(now){
     fpsCount = 0; fpsAt = now;
     updateStatus();
   }
-  if (prerollRemaining > 0){
-    runPrerollChunk();
-    if (paused){ display(); return; }
+  if (capturing) return;
+  if (prerollRemaining > 0) runPrerollChunk();
+  if (paused){
+    /* While paused, ease the cosmic layer down and freeze star time.
+       Once settled, stop redrawing (saves battery). */
+    var before = cosmicLevel;
+    easeCosmic(dt);
+    if (pausedDirty || cosmicLevel !== before || prerollRemaining > 0){
+      display();
+      pausedDirty = false;
+    }
+    return;
   }
-  if (paused) return;
+  easeCosmic(dt);
+  displayTime += dt;
 
-  /* Anti-freeze auto-adjust (Standard only; never overrides a manual Light/High choice).
-Measure real fps about every 1.2s; drop resolution at once if heavy, ease back if headroom lasts.
-Waiting 300 frames before meant nearly a minute frozen at low fps. The picture carries over. */
+  /* Anti-freeze auto-adjust (Standard mode only; never overrides a manual
+     Light/High choice). Measure real fps about every 1.2s: drop resolution
+     quickly when heavy, restore it gradually when there is headroom. The
+     picture carries over. */
   if (prerollRemaining > 0){
     perfWindowStart = now; perfWindowFrames = 0;
   } else {
@@ -1434,8 +1791,7 @@ Waiting 300 frames before meant nearly a minute frozen at low fps. The picture c
       cur[key] += (tgt[key] - cur[key]) * k;
     }
   });
-  /* Formula / source crossfade */
-  /* Crossfade computes formula/source twice, so keep it short */
+  /* Formula / source crossfade (computed twice while fading, so keep it short) */
   if (warpMix < 1) warpMix = Math.min(1, warpMix + dt / 1.4);
   if (srcMix < 1) srcMix = Math.min(1, srcMix + dt / 1.4);
 
@@ -1455,10 +1811,20 @@ Object.assign(cur, tgt);
 warpA = warpB = PRESETS[2].warp; warpMix = 1;
 srcA = srcB = PRESETS[2].src; srcMix = 1;
 refreshChips(); syncSliders();
+$("btnAuto").classList.toggle("on", auto);
+$("btnAuto").setAttribute("aria-pressed", auto ? "true" : "false");
+syncModeButtons();
+syncBarHeight();
 resize();
+syncBarHeight();
 updateStatus();
+wakeStatus();
 requestAnimationFrame(animate);
-setTimeout(function(){ toast("Drag to sow seeds of light; Random changes the formula"); }, 700);
+setTimeout(function(){
+  toast(reduceMotion
+    ? "Auto morph starts off (reduced motion). Switch Simple / ✦ Effects below"
+    : "Cosmic effects are ON while playing. Tap Simple below for just the lines");
+}, 700);
 </script>
 </body>
 </html>
